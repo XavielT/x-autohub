@@ -4,6 +4,7 @@ import { BankAccount } from '../../../shared/models/order.model';
 import { SeoService } from '../../../shared/services/seo.service';
 import { SiteSettingsService, realBankAccounts } from '../../../shared/services/site-settings.service';
 import { ToastService } from '../../../shared/services/toast.service';
+import { BankBadge } from '../../../shared/ui/bank-badge/bank-badge';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { PdfBusiness, downloadBankAccountsPdf } from '../../../shared/utils/bank-accounts-pdf';
 import { STORE_PHONE_DISPLAY, storeWhatsAppLink } from '../../../shared/utils/contact';
@@ -15,7 +16,7 @@ import { STORE_PHONE_DISPLAY, storeWhatsAppLink } from '../../../shared/utils/co
  */
 @Component({
   selector: 'app-cuentas',
-  imports: [RouterLink, Skeleton],
+  imports: [RouterLink, Skeleton, BankBadge],
   templateUrl: './cuentas.html',
   styleUrl: './cuentas.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

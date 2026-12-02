@@ -15,7 +15,7 @@
     <ul class="cta__list">
       @for (acc of accounts(); track acc.number) {
         <li class="cta__card">
-          <span class="cta__bank">{{ acc.bank }}</span>
+          <span class="cta__bank"><app-bank-badge [bank]="acc.bank" /> {{ acc.bank }}</span>
           <span class="cta__meta">{{ acc.holder }}@if (acc.type) { · {{ acc.type }} }</span>
           <span class="cta__number">{{ acc.number }}</span>
           <button type="button" class="cta__copy" (click)="copy(acc.number, 'El número de cuenta')">Copiar número</button>

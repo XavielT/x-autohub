@@ -21,7 +21,7 @@
     border-left: 4px solid var(--Hub);
     border-radius: 12px;
   }
-  &__bank { font-family: var(--font-brand); font-size: 20px; font-weight: 700; }
+  &__bank { display: flex; align-items: center; gap: 10px; font-family: var(--font-brand); font-size: 20px; font-weight: 700; }
   &__meta { font-size: 14px; color: var(--text-soft); }
   &__number { margin: 6px 0; font-family: var(--font-brand2); font-size: clamp(18px, 4.6vw, 24px); letter-spacing: 0.04em; word-break: break-all; }
   &__copy {

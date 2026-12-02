@@ -18,6 +18,7 @@ import {
 import { storeWhatsAppLink } from '../../../shared/utils/contact';
 import { GuestAvisos } from '../../../shared/components/guest-avisos/guest-avisos';
 
+import { BankBadge } from '../../../shared/ui/bank-badge/bank-badge';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 type LoadState = 'loading' | 'ready' | 'missing' | 'error';
 
@@ -36,7 +37,7 @@ type LoadState = 'loading' | 'ready' | 'missing' | 'error';
  */
 @Component({
   selector: 'app-pedido',
-  imports: [Skeleton, DatePipe, DecimalPipe, RouterLink, GuestAvisos],
+  imports: [Skeleton, DatePipe, DecimalPipe, RouterLink, GuestAvisos, BankBadge],
   templateUrl: './pedido.html',
   styleUrl: './pedido.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

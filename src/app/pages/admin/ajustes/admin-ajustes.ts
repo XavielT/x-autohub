@@ -8,6 +8,7 @@ import { BankAccount } from '../../../../shared/models/order.model';
 import { OUTSIDE_DR_MESSAGE } from '../../../../shared/models/maps.model';
 import { MapsService } from '../../../../shared/services/maps.service';
 import { googleMapsUrl } from '../../../../shared/utils/maps-link';
+import { BankSelect } from '../../../../shared/ui/bank-select/bank-select';
 import { AdminIaPanel } from './admin-ia-panel';
 
 /** Una cuenta mientras se edita: los campos son texto libre hasta que se guarda. */
@@ -19,7 +20,9 @@ interface AccountDraft {
   isExample: boolean;
 }
 
-const emptyAccount = (): AccountDraft => ({ bank: '', holder: '', number: '', type: 'Corriente', isExample: false });
+const ACCOUNT_TYPES = ['Corriente', 'Ahorro', 'Nómina'];
+
+const emptyAccount =(): AccountDraft => ({ bank: '', holder: '', number: '', type: 'Corriente', isExample: false });
 
 /**
  * Ajustes del sitio: **a dónde transfieren los clientes** y **dónde retiran**.
@@ -35,7 +38,7 @@ const emptyAccount = (): AccountDraft => ({ bank: '', holder: '', number: '', ty
  */
 @Component({
   selector: 'app-admin-ajustes',
-  imports: [AdminIaPanel, RouterLink],
+  imports: [AdminIaPanel, RouterLink, BankSelect],
   templateUrl: './admin-ajustes.html',
   styleUrl: './admin-ajustes.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -123,8 +126,17 @@ export class AdminAjustes implements OnInit {
     this.accounts.update((list) => list.filter((_, i) => i !== index));
   }
 
+  /** Los tipos de cuenta; si una cuenta guardada trae otro texto (de antes del selector), se conserva como opción. */
+  typeOptions(current: string): string[] {
+    return current && !ACCOUNT_TYPES.includes(current) ? [...ACCOUNT_TYPES, current] : ACCOUNT_TYPES;
+  }
+
+  setAccountValue(index: number, field: 'bank' | 'type', value: string): void {
+    this.accounts.update((list) => list.map((a, i) => (i === index ? { ...a, [field]: value } : a)));
+  }
+
   setAccountField(index: number, field: 'bank' | 'holder' | 'number' | 'type', event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+    const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
     this.accounts.update((list) => list.map((a, i) => (i === index ? { ...a, [field]: value } : a)));
   }
 

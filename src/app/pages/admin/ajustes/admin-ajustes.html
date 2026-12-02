@@ -24,10 +24,19 @@
     <ul class="adm-set__accounts">
       @for (acc of accounts(); track $index; let i = $index) {
         <li class="adm-set__account">
-          <label>Banco<input type="text" [value]="acc.bank" (input)="setAccountField(i, 'bank', $event)" placeholder="Banco Popular" /></label>
+          <div class="adm-set__field">
+            <span>Banco</span>
+            <app-bank-select [value]="acc.bank" label="Banco" (valueChange)="setAccountValue(i, 'bank', $event)" />
+          </div>
           <label>Titular<input type="text" [value]="acc.holder" (input)="setAccountField(i, 'holder', $event)" placeholder="X AutoHub SRL" /></label>
           <label>Número de cuenta<input type="text" inputmode="numeric" [value]="acc.number" (input)="setAccountField(i, 'number', $event)" /></label>
-          <label>Tipo<input type="text" [value]="acc.type" (input)="setAccountField(i, 'type', $event)" placeholder="Corriente" /></label>
+          <label>Tipo de cuenta
+            <select (change)="setAccountField(i, 'type', $event)">
+              @for (t of typeOptions(acc.type); track t) {
+                <option [value]="t" [selected]="t === acc.type">{{ t }}</option>
+              }
+            </select>
+          </label>
           <button type="button" class="adm-set__remove" (click)="removeAccount(i)" [attr.aria-label]="'Quitar la cuenta ' + (i + 1)">Quitar</button>
         </li>
       }

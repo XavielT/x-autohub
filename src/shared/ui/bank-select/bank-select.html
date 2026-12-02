@@ -1,0 +1,41 @@
+<div class="bs">
+  <button
+    type="button"
+    class="bs__btn"
+    role="combobox"
+    aria-haspopup="listbox"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="listId"
+    [attr.aria-activedescendant]="open() ? optionId(active()) : null"
+    [attr.aria-label]="label() + (display() ? ': ' + display() : '')"
+    (click)="toggle()"
+    (keydown)="onKey($event)"
+  >
+    @if (display()) {
+      <app-bank-badge [bank]="display()" />
+      <span class="bs__name">{{ display() }}</span>
+    } @else {
+      <span class="bs__placeholder">Elige un banco</span>
+    }
+    <span class="bs__chev" aria-hidden="true">▾</span>
+  </button>
+
+  @if (open()) {
+    <ul class="bs__list" role="listbox" [id]="listId" [attr.aria-label]="label()">
+      @for (option of options(); track option.slug + option.name; let i = $index) {
+        <li
+          class="bs__opt"
+          role="option"
+          [id]="optionId(i)"
+          [class.bs__opt--active]="i === active()"
+          [attr.aria-selected]="option.name === display()"
+          (click)="choose(option)"
+          (mousemove)="active.set(i)"
+        >
+          <app-bank-badge [bank]="option.name" />
+          <span class="bs__name">{{ option.name }}</span>
+        </li>
+      }
+    </ul>
+  }
+</div>

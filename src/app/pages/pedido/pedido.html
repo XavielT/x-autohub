@@ -74,7 +74,7 @@
                         @for (acc of bankAccounts(); track acc.number) {
                           <li class="ped__account">
                             <div>
-                              <span class="ped__bank">{{ acc.bank }}</span>
+                              <span class="ped__bank"><app-bank-badge [bank]="acc.bank" /> {{ acc.bank }}</span>
                               <span class="ped__muted">{{ acc.holder }}@if (acc.type) { · {{ acc.type }} }</span>
                               <span class="ped__acc-number">{{ acc.number }}</span>
                             </div>

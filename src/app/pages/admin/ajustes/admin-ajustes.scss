@@ -66,9 +66,11 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
 
-  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-soft); }
+  label,
+  .adm-set__field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-soft); }
 
-  input {
+  input,
+  select {
     min-height: 44px;
     padding: 0 12px;
     border: 1px solid rgba(255, 255, 255, 0.15);
@@ -81,6 +83,8 @@
 
     &:focus { outline: none; border-color: var(--Hub); }
   }
+
+  select option { background-color: #1a1a1a; color: #fff; }
 }
 
 .adm-set__row { display: flex; flex-wrap: wrap; gap: 10px; }
