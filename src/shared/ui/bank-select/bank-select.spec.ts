@@ -86,6 +86,12 @@ describe('logos de los bancos', () => {
     }
   });
 
+  it('todo logo del catálogo es una ruta relativa a la base dentro de assets/banks', () => {
+    const conLogo = DR_BANKS.filter((b) => b.logo);
+    expect(conLogo.length).toBeGreaterThanOrEqual(11);
+    for (const b of conLogo) expect(b.logo, b.name).toMatch(/^assets\/banks\/[a-z-]+\.(png|svg)$/);
+  });
+
   it('la insignia pinta el logo cuando el banco lo tiene y las iniciales cuando no', () => {
     const conLogo = TestBed.createComponent(BankBadge);
     conLogo.componentRef.setInput('bank', 'popular');
@@ -93,9 +99,9 @@ describe('logos de los bancos', () => {
     expect(conLogo.nativeElement.querySelector('img')?.getAttribute('src')).toBe('assets/banks/popular.png');
 
     const sinLogo = TestBed.createComponent(BankBadge);
-    sinLogo.componentRef.setInput('bank', 'Scotiabank');
+    sinLogo.componentRef.setInput('bank', 'Citibank');
     sinLogo.detectChanges();
     expect(sinLogo.nativeElement.querySelector('img')).toBeNull();
-    expect(sinLogo.nativeElement.textContent).toContain('SB');
+    expect(sinLogo.nativeElement.textContent).toContain('CT');
   });
 });

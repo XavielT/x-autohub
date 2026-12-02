@@ -2,7 +2,7 @@
  * Los bancos de República Dominicana que el panel ofrece al registrar una cuenta (`/admin/ajustes`).
  *
  * Cada uno lleva una insignia (iniciales sobre un color parecido al de la marca) y, si hay archivo, su símbolo oficial:
- * Banreservas, Banco Popular y BHD usan el ícono que cada banco publica en su propio sitio (`src/assets/banks/`).
+ * Los bancos con `logo` usan el ícono o símbolo que cada banco publica en su propio sitio (`src/assets/banks/`).
  * Para sumar otro, se guarda el archivo ahí y se escribe su ruta en `logo` (`assets/banks/scotiabank.png`):
  * `app-bank-badge` lo pinta en lugar de la insignia.
  */
@@ -22,20 +22,20 @@ export const DR_BANKS: readonly BankInfo[] = [
   { name: 'Banreservas', slug: 'banreservas', initials: 'BR', color: '#0b4f9c', logo: 'assets/banks/banreservas.png', aliases: ['banco de reservas', 'reservas'] },
   { name: 'Banco Popular', slug: 'popular', initials: 'BP', color: '#0e6fc2', logo: 'assets/banks/popular.png', aliases: ['popular', 'bpd'] },
   { name: 'BHD', slug: 'bhd', initials: 'BHD', color: '#00954b', logo: 'assets/banks/bhd.png', aliases: ['banco bhd', 'bhd leon', 'bhd león'] },
-  { name: 'Scotiabank', slug: 'scotiabank', initials: 'SB', color: '#d3202b', aliases: ['scotia', 'scotia bank'] },
-  { name: 'Banco Santa Cruz', slug: 'santa-cruz', initials: 'SC', color: '#00833e', aliases: ['santa cruz'] },
-  { name: 'Banco Promerica', slug: 'promerica', initials: 'PR', color: '#7a2a8c', aliases: ['promerica'] },
+  { name: 'Scotiabank', slug: 'scotiabank', initials: 'SB', color: '#d3202b', logo: 'assets/banks/scotiabank.svg', aliases: ['scotia', 'scotia bank'] },
+  { name: 'Banco Santa Cruz', slug: 'santa-cruz', initials: 'SC', color: '#00833e', logo: 'assets/banks/santa-cruz.png', aliases: ['santa cruz'] },
+  { name: 'Banco Promerica', slug: 'promerica', initials: 'PR', color: '#7a2a8c', logo: 'assets/banks/promerica.png', aliases: ['promerica'] },
   { name: 'Banco Caribe', slug: 'caribe', initials: 'CA', color: '#0a8f95', aliases: ['caribe'] },
-  { name: 'Banco Vimenca', slug: 'vimenca', initials: 'VM', color: '#c4302b', aliases: ['vimenca'] },
+  { name: 'Banco Vimenca', slug: 'vimenca', initials: 'VM', color: '#c4302b', logo: 'assets/banks/vimenca.svg', aliases: ['vimenca'] },
   { name: 'Banco Lafise', slug: 'lafise', initials: 'LF', color: '#1c6b3a', aliases: ['lafise'] },
   { name: 'Banesco', slug: 'banesco', initials: 'BN', color: '#6bb324', aliases: ['banco banesco'] },
-  { name: 'Banco BDI', slug: 'bdi', initials: 'BDI', color: '#14335d', aliases: ['bdi'] },
-  { name: 'Banco Ademi', slug: 'ademi', initials: 'AD', color: '#e0861a', aliases: ['ademi'] },
+  { name: 'Banco BDI', slug: 'bdi', initials: 'BDI', color: '#14335d', logo: 'assets/banks/bdi.png', aliases: ['bdi'] },
+  { name: 'Banco Ademi', slug: 'ademi', initials: 'AD', color: '#e0861a', logo: 'assets/banks/ademi.png', aliases: ['ademi'] },
   { name: 'Citibank', slug: 'citibank', initials: 'CT', color: '#1a5db4', aliases: ['citi'] },
   { name: 'Asociación Popular (APAP)', slug: 'apap', initials: 'AP', color: '#d4252a', aliases: ['apap', 'asociacion popular'] },
   { name: 'Asociación Cibao (ACAP)', slug: 'acap', initials: 'AC', color: '#00a0a8', aliases: ['acap', 'asociacion cibao'] },
-  { name: 'Asociación La Nacional', slug: 'la-nacional', initials: 'LN', color: '#243a8f', aliases: ['la nacional'] },
-  { name: 'Banco Adopem', slug: 'adopem', initials: 'AO', color: '#e3a11a', aliases: ['adopem'] },
+  { name: 'Asociación La Nacional', slug: 'la-nacional', initials: 'LN', color: '#243a8f', logo: 'assets/banks/la-nacional.png', aliases: ['la nacional'] },
+  { name: 'Banco Adopem', slug: 'adopem', initials: 'AO', color: '#e3a11a', logo: 'assets/banks/adopem.png', aliases: ['adopem'] },
 ];
 
 const norm = (s: string): string =>
