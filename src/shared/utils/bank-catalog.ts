@@ -1,10 +1,10 @@
 /**
  * Los bancos de República Dominicana que el panel ofrece al registrar una cuenta (`/admin/ajustes`).
  *
- * Cada uno lleva una insignia (iniciales sobre un color parecido al de la marca). **No son los logos oficiales**:
- * no hay archivos de logos en el proyecto y no se inventan. Para usar el logo real, se guarda el archivo en
- * `src/assets/banks/<slug>.svg` y se escribe su ruta en `logo` (`assets/banks/banreservas.svg`): `app-bank-badge` la
- * pinta en lugar de la insignia.
+ * Cada uno lleva una insignia (iniciales sobre un color parecido al de la marca) y, si hay archivo, su símbolo oficial:
+ * Banreservas, Banco Popular y BHD usan el ícono que cada banco publica en su propio sitio (`src/assets/banks/`).
+ * Para sumar otro, se guarda el archivo ahí y se escribe su ruta en `logo` (`assets/banks/scotiabank.png`):
+ * `app-bank-badge` lo pinta en lugar de la insignia.
  */
 export interface BankInfo {
   /** El nombre que se guarda en la cuenta y se muestra al cliente. */
@@ -19,9 +19,9 @@ export interface BankInfo {
 }
 
 export const DR_BANKS: readonly BankInfo[] = [
-  { name: 'Banreservas', slug: 'banreservas', initials: 'BR', color: '#0b4f9c', aliases: ['banco de reservas', 'reservas'] },
-  { name: 'Banco Popular', slug: 'popular', initials: 'BP', color: '#0e6fc2', aliases: ['popular', 'bpd'] },
-  { name: 'BHD', slug: 'bhd', initials: 'BHD', color: '#00954b', aliases: ['banco bhd', 'bhd leon', 'bhd león'] },
+  { name: 'Banreservas', slug: 'banreservas', initials: 'BR', color: '#0b4f9c', logo: 'assets/banks/banreservas.png', aliases: ['banco de reservas', 'reservas'] },
+  { name: 'Banco Popular', slug: 'popular', initials: 'BP', color: '#0e6fc2', logo: 'assets/banks/popular.png', aliases: ['popular', 'bpd'] },
+  { name: 'BHD', slug: 'bhd', initials: 'BHD', color: '#00954b', logo: 'assets/banks/bhd.png', aliases: ['banco bhd', 'bhd leon', 'bhd león'] },
   { name: 'Scotiabank', slug: 'scotiabank', initials: 'SB', color: '#d3202b', aliases: ['scotia', 'scotia bank'] },
   { name: 'Banco Santa Cruz', slug: 'santa-cruz', initials: 'SC', color: '#00833e', aliases: ['santa cruz'] },
   { name: 'Banco Promerica', slug: 'promerica', initials: 'PR', color: '#7a2a8c', aliases: ['promerica'] },

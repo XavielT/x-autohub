@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { BankSelect } from './bank-select';
+import { BankBadge } from '../bank-badge/bank-badge';
 import { DR_BANKS, bankOptions, findBank } from '../../utils/bank-catalog';
 
 describe('bank-catalog', () => {
@@ -75,5 +76,26 @@ describe('BankSelect', () => {
     const { el } = montar('popular');
 
     expect(el.querySelector('.bs__btn .bs__name')?.textContent).toContain('Banco Popular');
+  });
+});
+
+describe('logos de los bancos', () => {
+  it('Banreservas, Popular y BHD llevan su logo, con la ruta relativa a la base', () => {
+    for (const name of ['Banreservas', 'Banco Popular', 'BHD']) {
+      expect(findBank(name)?.logo, name).toMatch(/^assets\/banks\/[a-z-]+\.png$/);
+    }
+  });
+
+  it('la insignia pinta el logo cuando el banco lo tiene y las iniciales cuando no', () => {
+    const conLogo = TestBed.createComponent(BankBadge);
+    conLogo.componentRef.setInput('bank', 'popular');
+    conLogo.detectChanges();
+    expect(conLogo.nativeElement.querySelector('img')?.getAttribute('src')).toBe('assets/banks/popular.png');
+
+    const sinLogo = TestBed.createComponent(BankBadge);
+    sinLogo.componentRef.setInput('bank', 'Scotiabank');
+    sinLogo.detectChanges();
+    expect(sinLogo.nativeElement.querySelector('img')).toBeNull();
+    expect(sinLogo.nativeElement.textContent).toContain('SB');
   });
 });
