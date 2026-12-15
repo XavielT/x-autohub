@@ -552,6 +552,19 @@
               }
             }
 
+            @if (d.kind === 'factura' && realBanks().length > 0) {
+              <h3 class="tl__name">Cuentas para pagar</h3>
+              <p class="tl__muted">Elige en qué cuentas se paga esta factura. Salen en el papel mientras tenga saldo.</p>
+              <div>
+                @for (b of realBanks(); track b.number) {
+                  <div><label>
+                    <input type="checkbox" [name]="'bank-' + b.number" [checked]="isBankChosen(b.number)" (change)="toggleBank(b.number, $event)" />
+                    <span>{{ b.bank }} · {{ b.type }} · <b>{{ b.number }}</b> · {{ b.holder }}</span>
+                  </label></div>
+                }
+              </div>
+            }
+
             <h3 class="tl__name">Notas y condiciones</h3>
             <div class="tl__form">
               <label class="tl__field tl__field--wide"><span>Notas para el cliente</span>
@@ -568,6 +581,9 @@
               <button type="button" class="tl__btn tl__btn--ghost" (click)="print()"><app-icon name="printer" [size]="18" /> Imprimir / PDF</button>
               @if (whatsappLink(); as wa) {
                 <a class="tl__btn tl__btn--ghost" [href]="wa" target="_blank" rel="noopener"><app-icon name="message" [size]="18" /> Enviar por WhatsApp</a>
+              }
+              @if (d.payments.length === 0) {
+                <button type="button" class="tl__btn tl__btn--ghost" (click)="switchKind()"><app-icon name="receipt" [size]="18" /> Pasar a {{ d.kind === 'factura' ? 'cotización' : 'factura' }}</button>
               }
               @if (saved(); as sv) {
                 @if (d.kind === 'cotizacion' && d.status !== 'anulada') {

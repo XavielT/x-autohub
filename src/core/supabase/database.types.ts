@@ -93,6 +93,8 @@ export type BusinessDocumentRow = {
   notes: string;
   terms: string;
   source_id: string | null;
+  /** Números de las cuentas que se imprimen (0069). Nulo = todas. */
+  bank_numbers: string[] | null;
   subtotal: number;
   itbis: number;
   total: number;

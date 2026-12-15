@@ -125,7 +125,10 @@ export class DocumentSheet {
   readonly hasVehicle = computed(() => this.template().showVehicle && allVehicles(this.doc()).some(hasVehicleData));
 
   /** Las cuentas de ejemplo que deja la migración no se imprimen para un cliente. */
-  readonly realBanks = computed(() => this.banks().filter((b) => !b.isExample));
+  readonly realBanks = computed(() => {
+    const chosen = this.doc().bankNumbers;
+    return this.banks().filter((b) => !b.isExample && (!chosen || chosen.includes(b.number)));
+  });
 
   /** Solo una factura con saldo muestra cómo pagar. */
   readonly showPayment = computed(() => this.doc().kind === 'factura' && this.totals().balance > 0);

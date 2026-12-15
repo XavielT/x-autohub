@@ -24,7 +24,7 @@ import { newPaymentId, sortedPayments, sumPayments } from '../utils/document-pay
 
 /** Una sola cadena literal: ver `PRODUCT_COLUMNS` en `product.service.ts`. */
 const DOCUMENT_COLUMNS =
-  'id, kind, number, template, status, customer_name, customer_phone, customer_email, customer_rnc, customer_id, vehicle, issue_date, valid_until, items, discount_type, discount_value, apply_itbis, itbis_rate, paid, payments, notes, terms, source_id, subtotal, itbis, total, created_by, created_at, updated_at';
+  'id, kind, number, template, status, customer_name, customer_phone, customer_email, customer_rnc, customer_id, vehicle, issue_date, valid_until, items, discount_type, discount_value, apply_itbis, itbis_rate, paid, payments, notes, terms, source_id, bank_numbers, subtotal, itbis, total, created_by, created_at, updated_at';
 
 const MOCK_STORAGE_KEY = 'x-autohub.business-documents';
 
@@ -101,6 +101,7 @@ export function toBusinessDocument(row: BusinessDocumentRow): BusinessDocument {
     notes: row.notes,
     terms: row.terms,
     sourceId: row.source_id,
+    bankNumbers: row.bank_numbers ?? null,
     subtotal: Number(row.subtotal),
     itbis: Number(row.itbis),
     total: Number(row.total),
@@ -184,6 +185,7 @@ export class BusinessDocumentService {
       notes: draft.notes.trim(),
       terms: draft.terms.trim(),
       source_id: draft.sourceId,
+      bank_numbers: draft.bankNumbers ?? null,
     };
 
     if (this.supabase.shouldUseMockData()) {
@@ -290,6 +292,7 @@ export class BusinessDocumentService {
       notes: doc.notes,
       terms: doc.terms,
       sourceId: kind === doc.kind ? null : doc.id,
+      bankNumbers: doc.bankNumbers ? [...doc.bankNumbers] : null,
     };
   }
 

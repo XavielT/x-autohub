@@ -162,6 +162,8 @@ export interface BusinessDocument {
   notes: string;
   terms: string;
   sourceId: string | null;
+  /** Números de las cuentas que salen en la factura. `null` o ausente = todas; lista vacía = ninguna. */
+  bankNumbers?: string[] | null;
   subtotal: number;
   itbis: number;
   total: number;

@@ -41,6 +41,39 @@ describe('DocumentSheet con varios vehículos', () => {
     expect(el.textContent).toContain('Subtotal · Civic 2015 · B2');
   });
 
+  describe('cuentas para pagar', () => {
+    const banks = [
+      { bank: 'Popular', holder: 'X AutoHub', number: '111', type: 'Corriente', isExample: false },
+      { bank: 'BHD', holder: 'Papá', number: '222', type: 'Ahorro', isExample: false },
+      { bank: 'Ejemplo', holder: 'Nadie', number: '999', type: 'Ahorro', isExample: true },
+    ];
+    const withBanks = (d: BusinessDocument) => {
+      const fixture = TestBed.createComponent(DocumentSheet);
+      fixture.componentRef.setInput('doc', d);
+      fixture.componentRef.setInput('profile', EMPTY_BUSINESS_PROFILE);
+      fixture.componentRef.setInput('banks', banks);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector('.ds__pay')?.textContent ?? '';
+    };
+
+    it('sin selección salen todas las reales', () => {
+      const text = withBanks(doc());
+      expect(text).toContain('111');
+      expect(text).toContain('222');
+      expect(text).not.toContain('999');
+    });
+
+    it('con selección solo salen las elegidas', () => {
+      const text = withBanks(doc({ bankNumbers: ['222'] }));
+      expect(text).toContain('222');
+      expect(text).not.toContain('111');
+    });
+
+    it('con la lista vacía no sale el bloque', () => {
+      expect(withBanks(doc({ bankNumbers: [] }))).toBe('');
+    });
+  });
+
   it('un documento de un solo vehículo se ve como siempre', () => {
     const { c, el } = montar(doc({ extraVehicles: [] }));
     expect(c.multiVehicle()).toBe(false);

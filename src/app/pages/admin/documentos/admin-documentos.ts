@@ -40,7 +40,7 @@ import {
   Verdict,
 } from '../../../../shared/models/business-document.model';
 import { DOCUMENT_TEMPLATES, blankLine, draftFromTemplate, newLineUid, templateById } from '../../../../shared/utils/document-templates';
-import { computeTotals, round2, todayIso } from '../../../../shared/utils/document-totals';
+import { addDaysIso, computeTotals, round2, todayIso } from '../../../../shared/utils/document-totals';
 import { defaultDueDate, overdueDays } from '../../../../shared/utils/document-overdue';
 import {
   PAYMENT_METHODS,
@@ -90,6 +90,7 @@ function toDraft(doc: BusinessDocument): DocumentDraft {
     vehicle: { ...vehicle }, extraVehicles: (doc.extraVehicles ?? []).map((v) => ({ ...v })), issueDate, validUntil, items: items.map((i) => ({ ...i })),
     discountType: doc.discountType, discountValue: doc.discountValue, applyItbis: doc.applyItbis, itbisRate: doc.itbisRate,
     paid: doc.paid, payments: (doc.payments ?? []).map((p) => ({ ...p })), notes: doc.notes, terms: doc.terms, sourceId: doc.sourceId,
+    bankNumbers: doc.bankNumbers ? [...doc.bankNumbers] : null,
   };
 }
 
@@ -198,6 +199,8 @@ export class AdminDocumentos implements OnInit {
 
   readonly profile = signal<BusinessProfile>({ ...EMPTY_BUSINESS_PROFILE });
   readonly banks = signal<BankAccount[]>([]);
+  /** Las cuentas que se pueden elegir para una factura: sin las de ejemplo que deja la migración. */
+  readonly realBanks = computed(() => this.banks().filter((b) => !b.isExample));
   readonly profileOpen = signal(false);
   readonly profileSaving = signal(false);
 
@@ -847,6 +850,54 @@ export class AdminDocumentos implements OnInit {
 
   setItbis(event: Event): void {
     this.patch({ applyItbis: (event.target as HTMLInputElement).checked });
+  }
+
+  /**
+   * Convierte lo que se está editando en el otro tipo (factura ↔ cotización) sin volver a escribirlo: cliente, vehículos,
+   * secciones, líneas, descuento, notas y cuentas pasan tal cual. El tipo de un documento guardado no cambia (lleva su propio
+   * consecutivo), así que el resultado es un borrador nuevo; el original no se toca. Sin guardar, es simplemente el cambio de tipo.
+   */
+  switchKind(): void {
+    const d = this.draft();
+    if (!d || d.payments.length > 0) return;
+    const wasSaved = this.saved();
+    const kind: DocumentKind = d.kind === 'factura' ? 'cotizacion' : 'factura';
+    const today = todayIso();
+    const next: DocumentDraft = {
+      ...d,
+      id: null,
+      kind,
+      status: 'borrador',
+      paid: 0,
+      payments: [],
+      // Una factura que sale de una cotización guardada queda enlazada a ella; en cualquier otro caso no hay origen.
+      sourceId: kind === 'factura' && wasSaved?.kind === 'cotizacion' ? wasSaved.id : null,
+      validUntil: kind === 'cotizacion' ? addDaysIso(today, this.template()?.validDays ?? 15) : defaultDueDate(today),
+    };
+    this.edit(next, this.sectionTitles());
+    // No está guardado: sigue contando como cambios pendientes.
+    this.baseline = '';
+    this.saved.set(null);
+    this.toast.show(
+      wasSaved
+        ? `Listo como ${KIND_LABELS[kind].toLowerCase()} nueva (borrador). Guárdala; ${wasSaved.code} queda como estaba.`
+        : `Ahora es ${KIND_LABELS[kind].toLowerCase()}. Revisa las fechas y guárdala.`,
+    );
+  }
+
+  /** ¿Sale esta cuenta en la factura? Sin selección guardada (`null`) salen todas. */
+  isBankChosen(number: string): boolean {
+    const chosen = this.draft()?.bankNumbers;
+    return !chosen || chosen.includes(number);
+  }
+
+  /** Marca o desmarca una cuenta. Si quedan todas marcadas vuelve a `null`, para que una cuenta nueva también salga. */
+  toggleBank(number: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    const all = this.realBanks().map((b) => b.number);
+    const current = this.draft()?.bankNumbers ?? all;
+    const next = checked ? [...new Set([...current, number])] : current.filter((n) => n !== number);
+    this.patch({ bankNumbers: all.every((n) => next.includes(n)) ? null : next });
   }
 
   setSuggestArea(id: TemplateId): void {
