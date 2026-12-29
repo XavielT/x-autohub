@@ -64,7 +64,7 @@ describe('Perfil', () => {
     });
 
     const markSold = vi.fn(() => of({ soldAt: '2026-10-25T12:00:00Z', expiresAt: '2026-12-01T00:00:00Z' }));
-    const renew = vi.fn(() => of({ soldAt: undefined, expiresAt: '2027-01-01T00:00:00Z' }));
+    const renew = vi.fn(() => of({ soldAt: undefined, expiresAt: new Date(Date.now() + 40 * 86_400_000).toISOString() }));
 
     TestBed.configureTestingModule({
       providers: [
