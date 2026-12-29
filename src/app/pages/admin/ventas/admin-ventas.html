@@ -1,0 +1,76 @@
+<section class="av" aria-labelledby="av-title">
+  <h2 class="tl__name" id="av-title">Ventas de la tienda</h2>
+  <p class="tl__sub">Pedidos de la tienda en línea con el pago ya confirmado. Las facturas del taller están en Finanzas.</p>
+
+  @if (loadError()) {
+    <div class="tl__card" role="alert">
+      <p class="tl__sub">No se pudieron cargar las ventas.</p>
+      <div class="tl__actions"><button type="button" class="tl__btn" (click)="load()">Reintentar</button></div>
+    </div>
+  } @else if (isLoading()) {
+    <app-skeleton />
+  } @else {
+    <div class="tl__chips" role="group" aria-label="Período">
+      @for (p of periods; track p) {
+        <button type="button" class="tl__chip" [class.is-active]="period() === p" [attr.aria-pressed]="period() === p" (click)="period.set(p)">{{ periodLabels[p] }}</button>
+      }
+    </div>
+
+    <div class="av__kpis">
+      <div class="tl__card av__kpi" role="status">
+        <span class="tl__muted">Vendido</span>
+        <strong class="av__value">RD$ {{ summary().revenue | number:'1.0-0' }}</strong>
+        <span class="tl__muted">
+          {{ summary().orders }} {{ summary().orders === 1 ? 'pedido' : 'pedidos' }}
+          @if (change() !== null) { · {{ change()! > 0 ? '+' : '' }}{{ change() }}% vs. el período anterior }
+        </span>
+      </div>
+      <div class="tl__card av__kpi">
+        <span class="tl__muted">Ticket promedio</span>
+        <strong class="av__value">RD$ {{ summary().averageTicket | number:'1.0-0' }}</strong>
+        <span class="tl__muted">por pedido</span>
+      </div>
+      <div class="tl__card av__kpi">
+        <span class="tl__muted">Esperando pago</span>
+        <strong class="av__value">RD$ {{ waiting().total | number:'1.0-0' }}</strong>
+        <span class="tl__muted">{{ waiting().count }} {{ waiting().count === 1 ? 'pedido' : 'pedidos' }} · hoy</span>
+      </div>
+      <div class="tl__card av__kpi">
+        <span class="tl__muted">Margen estimado</span>
+        @if (margin().coverage > 0) {
+          <strong class="av__value">RD$ {{ margin().profit | number:'1.0-0' }}</strong>
+          <span class="tl__muted">con el costo conocido de {{ margin().coverage * 100 | number:'1.0-0' }}% de las unidades</span>
+        } @else {
+          <strong class="av__value">—</strong>
+          <span class="tl__muted">Se calcula con el costo de tus compras a proveedores</span>
+        }
+      </div>
+    </div>
+
+    @if (summary().discounts > 0 || summary().shipping > 0) {
+      <p class="tl__sub">
+        Productos RD$ {{ summary().products | number:'1.0-0' }} · envíos RD$ {{ summary().shipping | number:'1.0-0' }} · descuentos −RD$ {{ summary().discounts | number:'1.0-0' }}
+      </p>
+    }
+
+    <h3 class="tl__name">Lo más vendido</h3>
+    @if (products().length === 0) {
+      <p class="tl__empty">No hay ventas en este período.</p>
+    } @else {
+      <ul class="tl__list">
+        @for (p of products(); track p.key; let i = $index) {
+          <li class="tl__card">
+            <div class="tl__row">
+              <span class="tl__name">{{ i + 1 }}. {{ p.name }}</span>
+              <strong>RD$ {{ p.revenue | number:'1.0-0' }}</strong>
+            </div>
+            <p class="tl__sub">
+              {{ p.units }} {{ p.units === 1 ? 'unidad' : 'unidades' }}
+              @if (p.unitCost !== null) { · Margen RD$ {{ p.revenue - p.units * p.unitCost | number:'1.0-0' }} } @else { · Sin costo de compra }
+            </p>
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>

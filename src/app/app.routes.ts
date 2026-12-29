@@ -321,6 +321,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/admin/documentos/admin-documentos').then((m) => m.AdminDocumentos),
       },
       {
+        path: 'ventas',
+        title: `Ventas | ${BRAND}`,
+        canActivate: [adminGuard],
+        loadComponent: () => import('./pages/admin/ventas/admin-ventas').then((m) => m.AdminVentas),
+      },
+      {
         path: 'compras',
         title: `Compras | ${BRAND}`,
         canActivate: [adminGuard],
