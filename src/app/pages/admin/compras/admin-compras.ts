@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
+import { ProductService } from '../../../../shared/services/product.service';
+import { ProductModel, ProductVariantModel } from '../../../../shared/models/product.model';
 import { PurchaseService } from '../../../../shared/services/purchase.service';
 import { SupplierService } from '../../../../shared/services/supplier.service';
 import { ToastService } from '../../../../shared/services/toast.service';
@@ -18,7 +20,7 @@ import {
 } from '../../../../shared/models/purchase.model';
 import { PAYMENT_METHODS } from '../../../../shared/utils/document-payments';
 import { todayIso } from '../../../../shared/utils/document-totals';
-import { filledItems, isPayable, payableTotal, purchaseTotal } from '../../../../shared/utils/purchase-rules';
+import { filledItems, isPayable, isReceivable, payableTotal, purchaseTotal, stockUnits } from '../../../../shared/utils/purchase-rules';
 
 type Tab = 'compras' | 'proveedores';
 type Filter = 'todas' | 'porPagar' | 'pagadas';
@@ -39,7 +41,7 @@ const blankSupplier = (): SupplierDraft => ({ id: null, name: '', phone: '', rnc
 
 /**
  * Compras y proveedores (`/admin/compras`): a quién se le compra, qué se pidió y qué falta por pagar. Pagar una compra crea su
- * gasto en Finanzas (una sola vez) y no toca el stock de la tienda. Solo admin.
+ * gasto en Finanzas (una sola vez). Recibirla suma al stock de la tienda las líneas que apuntan a un producto (0074). Solo admin.
  */
 @Component({
   selector: 'app-admin-compras',
@@ -51,6 +53,7 @@ const blankSupplier = (): SupplierDraft => ({ id: null, name: '', phone: '', rnc
 export class AdminCompras implements OnInit {
   private readonly purchasesApi = inject(PurchaseService);
   private readonly suppliersApi = inject(SupplierService);
+  private readonly productsApi = inject(ProductService);
   private readonly toast = inject(ToastService);
 
   readonly statuses = PURCHASE_STATUSES;
@@ -66,6 +69,10 @@ export class AdminCompras implements OnInit {
 
   readonly suppliers = signal<Supplier[]>([]);
   readonly purchases = signal<Purchase[]>([]);
+  /** Los productos de la tienda a los que se puede enlazar una línea, y las opciones de los que las tienen. */
+  readonly products = signal<ProductModel[]>([]);
+  readonly variants = signal<ProductVariantModel[]>([]);
+  readonly receivingId = signal<string | null>(null);
 
   readonly purchaseDraft = signal<PurchaseDraft | null>(null);
   readonly supplierDraft = signal<SupplierDraft | null>(null);
@@ -93,11 +100,19 @@ export class AdminCompras implements OnInit {
   load(): void {
     this.isLoading.set(true);
     this.loadError.set(false);
-    forkJoin([this.suppliersApi.list(), this.purchasesApi.list()]).subscribe({
-      next: ([suppliers, purchases]) => {
+    // El catálogo es un extra: sin él las compras se registran igual, solo que sin enlazar productos.
+    const catalog$ = this.productsApi.getAll().pipe(catchError(() => of([] as ProductModel[])));
+    forkJoin([this.suppliersApi.list(), this.purchasesApi.list(), catalog$]).subscribe({
+      next: ([suppliers, purchases, products]) => {
         this.suppliers.set(suppliers);
         this.purchases.set(purchases);
+        this.products.set(products);
         this.isLoading.set(false);
+        const withOptions = products.filter((p) => p.hasVariants).map((p) => p.id);
+        this.productsApi
+          .getVariantsFor(withOptions)
+          .pipe(catchError(() => of([] as ProductVariantModel[])))
+          .subscribe((variants) => this.variants.set(variants));
       },
       error: () => {
         this.isLoading.set(false);
@@ -117,6 +132,32 @@ export class AdminCompras implements OnInit {
   canPay(purchase: Purchase): boolean {
     return isPayable(purchase);
   }
+
+  canReceive(purchase: Purchase): boolean {
+    return isReceivable(purchase);
+  }
+
+  /** Las unidades que sumaría recibir esa compra al stock. */
+  units(purchase: Purchase): number {
+    return stockUnits(purchase.items);
+  }
+
+  hasOptions(partId: number | null | undefined): boolean {
+    return !!partId && !!this.products().find((p) => p.id === partId)?.hasVariants;
+  }
+
+  optionsOf(partId: number | null | undefined): ProductVariantModel[] {
+    return partId ? this.variants().filter((v) => v.productId === partId) : [];
+  }
+
+  /** "Recibida" solo se elige a mano si no hay productos enlazados: con ellos se usa «Recibir», que suma al stock. */
+  readonly statusOptions = computed(() => {
+    const d = this.purchaseDraft();
+    if (!d) return this.statuses;
+    const linked = stockUnits(d.items) > 0;
+    const wasReceived = this.purchases().find((p) => p.id === d.id)?.status === 'recibida';
+    return linked && !wasReceived ? this.statuses.filter((s) => s !== 'recibida') : this.statuses;
+  });
 
   // --- Compras ---
 
@@ -161,6 +202,29 @@ export class AdminCompras implements OnInit {
     this.patchPurchase({ status: (event.target as HTMLSelectElement).value as PurchaseStatus });
   }
 
+  /** Enlaza la línea a un producto de la tienda (o la desenlaza). Si la línea no tiene descripción, toma el nombre del producto. */
+  setItemProduct(index: number, event: Event): void {
+    const raw = (event.target as HTMLSelectElement).value;
+    const product = raw ? this.products().find((p) => p.id === Number(raw)) : undefined;
+    this.purchaseDraft.update((d) =>
+      d
+        ? {
+            ...d,
+            items: d.items.map((it, i) =>
+              i === index
+                ? { ...it, partId: product?.id ?? null, variantId: null, description: it.description.trim() === '' && product ? product.name : it.description }
+                : it,
+            ),
+          }
+        : d,
+    );
+  }
+
+  setItemVariant(index: number, event: Event): void {
+    const raw = (event.target as HTMLSelectElement).value;
+    this.purchaseDraft.update((d) => (d ? { ...d, items: d.items.map((it, i) => (i === index ? { ...it, variantId: raw ? Number(raw) : null } : it)) } : d));
+  }
+
   addItem(): void {
     this.purchaseDraft.update((d) => (d ? { ...d, items: [...d.items, blankItem()] } : d));
   }
@@ -192,6 +256,37 @@ export class AdminCompras implements OnInit {
         this.toast.show(error.message, 'error');
       },
     });
+  }
+
+  /** "Recibir" pide confirmar; confirmar suma al stock lo enlazado y marca la compra recibida. */
+  startReceive(p: Purchase): void {
+    this.receivingId.set(this.receivingId() === p.id ? null : p.id);
+  }
+
+  confirmReceive(p: Purchase): void {
+    if (this.isSaving()) return;
+    this.isSaving.set(true);
+    this.purchasesApi.receive(p).subscribe({
+      next: ({ purchase, added }) => {
+        this.isSaving.set(false);
+        this.receivingId.set(null);
+        this.purchases.update((list) => list.map((x) => (x.id === purchase.id ? purchase : x)));
+        this.toast.show(added > 0 ? `Compra recibida. Se sumaron ${added} ${added === 1 ? 'unidad' : 'unidades'} al stock.` : 'Compra recibida.');
+        // El stock cambió: la lista de opciones y de productos del formulario se refresca la próxima vez que se abra.
+        if (added > 0) this.refreshCatalog();
+      },
+      error: (error: Error) => {
+        this.isSaving.set(false);
+        this.toast.show(error.message, 'error');
+      },
+    });
+  }
+
+  private refreshCatalog(): void {
+    this.productsApi
+      .getAll()
+      .pipe(catchError(() => of([] as ProductModel[])))
+      .subscribe((products) => this.products.set(products));
   }
 
   /** "Pagar" abre la elección del método; "Confirmar pago" crea el gasto en Finanzas. */

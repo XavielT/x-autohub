@@ -1,6 +1,6 @@
 <section class="cp" aria-labelledby="cp-title">
   <h2 class="tl__name" id="cp-title">Compras y proveedores</h2>
-  <p class="tl__sub">A quién le compras, qué pediste y qué falta por pagar. Pagar una compra anota su gasto en Finanzas; no cambia el stock de la tienda.</p>
+  <p class="tl__sub">A quién le compras, qué pediste y qué falta por pagar. Pagar una compra anota su gasto en Finanzas. Recibirla suma al stock de la tienda los productos que enlazaste en sus líneas.</p>
 
   @if (loadError()) {
     <div class="tl__card" role="alert">
@@ -54,7 +54,7 @@
             <label class="tl__field">
               <span>Estado</span>
               <select class="tl__input" name="status" (change)="setStatus($event)">
-                @for (st of statuses; track st) { <option [value]="st" [selected]="d.status === st">{{ statusLabels[st] }}</option> }
+                @for (st of statusOptions(); track st) { <option [value]="st" [selected]="d.status === st">{{ statusLabels[st] }}</option> }
               </select>
             </label>
           </div>
@@ -66,6 +66,24 @@
                 <span>Descripción</span>
                 <input class="tl__input" type="text" [name]="'desc-' + $index" maxlength="160" autocomplete="off" [value]="item.description" (input)="setItem($index, 'description', $event)" />
               </label>
+              @if (products().length) {
+                <label class="tl__field">
+                  <span>Producto de la tienda <small class="tl__muted">(opcional)</small></span>
+                  <select class="tl__input" [name]="'part-' + $index" (change)="setItemProduct($index, $event)">
+                    <option value="" [selected]="!item.partId">Sin enlazar</option>
+                    @for (pr of products(); track pr.id) { <option [value]="pr.id" [selected]="item.partId === pr.id">{{ pr.name }}</option> }
+                  </select>
+                </label>
+                @if (hasOptions(item.partId)) {
+                  <label class="tl__field">
+                    <span>Opción</span>
+                    <select class="tl__input" [name]="'variant-' + $index" (change)="setItemVariant($index, $event)">
+                      <option value="" [selected]="!item.variantId">Elige la opción</option>
+                      @for (v of optionsOf(item.partId); track v.id) { <option [value]="v.id" [selected]="item.variantId === v.id">{{ v.name }}</option> }
+                    </select>
+                  </label>
+                }
+              }
               <label class="tl__field">
                 <span>Cantidad</span>
                 <input class="tl__input" type="number" [name]="'qty-' + $index" min="0.01" step="any" inputmode="decimal" [value]="item.quantity || ''" (input)="setItem($index, 'quantity', $event)" />
@@ -109,6 +127,7 @@
             <p class="tl__sub">{{ p.date | date:'d MMM y' }} · {{ p.items.length }} {{ p.items.length === 1 ? 'línea' : 'líneas' }}@if (p.note) { · {{ p.note }} }</p>
             <p class="tl__badges">
               <span class="tl__badge" [class.tl__badge--ok]="p.status === 'recibida'" [class.tl__badge--bad]="p.status === 'cancelada'" [class.tl__badge--info]="p.status === 'pedida'">{{ statusLabels[p.status] }}</span>
+              @if (p.stockReceivedAt) { <span class="tl__badge tl__badge--ok">Sumó al stock</span> }
               @if (p.expenseId) { <span class="tl__badge tl__badge--ok">Pagada</span> }
               @else if (p.status !== 'cancelada') { <span class="tl__badge tl__badge--hub">Por pagar</span> }
             </p>
@@ -123,11 +142,21 @@
                 <button type="button" class="tl__btn" [disabled]="isSaving()" (click)="confirmPay(p)">Confirmar pago de RD$ {{ p.total | number:'1.2-2' }}</button>
                 <button type="button" class="tl__btn tl__btn--ghost" (click)="payingId.set(null)">Cancelar</button>
               </div>
+            } @else if (receivingId() === p.id) {
+              <div class="tl__actions" role="group" [attr.aria-label]="'Recibir la compra a ' + supplierName(p.supplierId)">
+                <p class="tl__sub">
+                  @if (units(p) > 0) { Se sumarán {{ units(p) }} {{ units(p) === 1 ? 'unidad' : 'unidades' }} al stock de la tienda. No se puede deshacer desde aquí. }
+                  @else { Ninguna línea está enlazada a un producto: solo se marca como recibida y el stock no cambia. }
+                </p>
+                <button type="button" class="tl__btn" [disabled]="isSaving()" (click)="confirmReceive(p)">Confirmar recepción</button>
+                <button type="button" class="tl__btn tl__btn--ghost" (click)="receivingId.set(null)">Cancelar</button>
+              </div>
             } @else {
               <div class="tl__actions">
                 <button type="button" class="tl__btn tl__btn--ghost" (click)="editPurchase(p)">Editar</button>
+                @if (canReceive(p)) { <button type="button" class="tl__btn" (click)="startReceive(p)">Recibir</button> }
                 @if (canPay(p)) { <button type="button" class="tl__btn" (click)="startPay(p)">Pagar</button> }
-                @if (!p.expenseId) {
+                @if (!p.expenseId && !p.stockReceivedAt) {
                   <button type="button" class="tl__btn tl__btn--danger" [class.tl__btn--confirm]="confirmingDeleteId() === p.id" (click)="removePurchase(p)">
                     {{ confirmingDeleteId() === p.id ? '¿Seguro? Toca otra vez' : 'Borrar' }}
                   </button>

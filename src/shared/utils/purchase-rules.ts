@@ -21,6 +21,7 @@ export function validatePurchaseDraft(draft: PurchaseDraft): string | null {
     if (item.description.trim() === '') return 'Cada línea necesita una descripción.';
     if (!Number.isFinite(item.quantity) || item.quantity <= 0) return 'La cantidad de cada línea tiene que ser mayor que cero.';
     if (!Number.isFinite(item.unitCost) || item.unitCost < 0) return 'El costo de una línea no puede ser negativo.';
+    if (item.partId && !Number.isInteger(item.quantity)) return 'Una línea con producto lleva una cantidad entera: el stock se cuenta en unidades.';
   }
   return null;
 }
@@ -37,4 +38,14 @@ export function isPayable(purchase: Pick<Purchase, 'expenseId' | 'status' | 'tot
 /** Lo que se le debe a los proveedores: compras no canceladas, sin pagar. */
 export function payableTotal(purchases: readonly Purchase[]): number {
   return round2(purchases.filter((p) => p.expenseId === null && p.status !== 'cancelada').reduce((sum, p) => sum + p.total, 0));
+}
+
+/** Las unidades que sumaría recibir la compra: las líneas enlazadas a un producto de la tienda (0074). */
+export function stockUnits(items: readonly PurchaseItem[]): number {
+  return items.filter((i) => !!i.partId).reduce((sum, i) => sum + i.quantity, 0);
+}
+
+/** ¿Se puede recibir? Está pedida y su stock no se ha tocado. */
+export function isReceivable(purchase: Pick<Purchase, 'status' | 'stockReceivedAt'>): boolean {
+  return purchase.status === 'pedida' && purchase.stockReceivedAt === null;
 }

@@ -6,7 +6,7 @@ const doc = (over: Partial<BusinessDocument>): BusinessDocument =>
   ({ id: 'd', kind: 'factura', status: 'emitida', code: 'FAC-1', number: 1, customerName: 'X', issueDate: '2026-12-01', validUntil: null, total: 1000, paid: 0, sourceId: null, payments: [], ...over }) as BusinessDocument;
 
 const purchase = (over: Partial<Purchase>): Purchase => ({
-  id: 'p', supplierId: 's', date: '2026-12-01', reference: '', items: [], total: 500, status: 'pedida', expenseId: null, note: '', createdAt: new Date(), updatedAt: new Date(), ...over,
+  id: 'p', supplierId: 's', date: '2026-12-01', reference: '', items: [], total: 500, status: 'pedida', expenseId: null, stockReceivedAt: null, note: '', createdAt: new Date(), updatedAt: new Date(), ...over,
 });
 
 describe('dinero pendiente (resumen de hoy)', () => {

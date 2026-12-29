@@ -34,6 +34,10 @@ export interface PurchaseItem {
   description: string;
   quantity: number;
   unitCost: number;
+  /** Producto de la tienda al que suma esta línea al recibir (0074). Sin él, la línea no mueve el stock. */
+  partId?: number | null;
+  /** Opción del producto, si tiene opciones: su stock es el de la opción. */
+  variantId?: number | null;
 }
 
 /** Una compra a un proveedor. Tabla `purchases`, migración 0073. */
@@ -49,6 +53,8 @@ export interface Purchase {
   status: PurchaseStatus;
   /** El gasto en que quedó pagada; `null` si falta por pagar. */
   expenseId: string | null;
+  /** Cuándo se sumó al stock lo recibido (0074); `null` si el stock no se ha tocado. */
+  stockReceivedAt: Date | null;
   note: string;
   createdAt: Date;
   updatedAt: Date;

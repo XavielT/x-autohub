@@ -3680,6 +3680,62 @@ echo "→ Camino de actualizacion de la 0073"
 apply supabase/migrations/0073_suppliers_purchases.sql upgrade
 apply supabase/migrations/0073_suppliers_purchases.sql upgrade
 echo "   (aplicada dos veces)"
+
+echo "→ Recibir una compra suma al stock (migracion 0074)"
+# El bloque de la 0073 volvio a aplicar su archivo y dejo el trigger anterior: se vuelve a poner el de la 0074.
+apply supabase/migrations/0074_purchase_receive_stock.sql
+scalar "delete from purchases; delete from suppliers; delete from business_expenses;" >/dev/null
+SUP="$(scalar "insert into suppliers (name) values ('Proveedor Stock') returning id;")"
+P1="$(scalar "insert into hub_parts (name, brand, img_url, price, stock) values ('QQ Stock simple', 'M', 'x.jpg', 100, 5) returning id;")"
+P2="$(scalar "insert into hub_parts (name, brand, img_url, price, stock) values ('QQ Stock opciones', 'M', 'x.jpg', 100, 0) returning id;")"
+V1="$(scalar "insert into product_variants (product_id, name, stock) values ($P2, 'Negro', 2) returning id;")"
+V2="$(scalar "insert into product_variants (product_id, name, stock) values ($P2, 'Gris', 1) returning id;")"
+check "con opciones, el stock del producto es la suma" "3" "select stock from hub_parts where id = $P2;"
+
+check "una linea con un producto que no existe se rechaza" "ERROR:  Una línea apunta a un producto que no existe." "$(as_user "$ADMIN" "insert into purchases (supplier_id, items) values ('$SUP', '[{\"description\":\"X\",\"quantity\":1,\"unitCost\":5,\"partId\":999999}]');")"
+check "con cantidad fraccionaria se rechaza" "ERROR:  Una línea con producto lleva una cantidad entera: el stock se cuenta en unidades." "$(as_user "$ADMIN" "insert into purchases (supplier_id, items) values ('$SUP', '[{\"description\":\"X\",\"quantity\":1.5,\"unitCost\":5,\"partId\":$P1}]');")"
+check "un producto con opciones exige elegir opcion" "ERROR:  Ese producto tiene opciones: elige a cuál le suma la línea." "$(as_user "$ADMIN" "insert into purchases (supplier_id, items) values ('$SUP', '[{\"description\":\"X\",\"quantity\":1,\"unitCost\":5,\"partId\":$P2}]');")"
+check "una opcion de otro producto se rechaza" "ERROR:  La opción de una línea no es de ese producto." "$(as_user "$ADMIN" "insert into purchases (supplier_id, items) values ('$SUP', '[{\"description\":\"X\",\"quantity\":1,\"unitCost\":5,\"partId\":$P1,\"variantId\":$V1}]');")"
+check "no se crea ya recibida con productos" "ERROR:  Para recibir una compra con productos usa «Recibir»: así suma al stock." "$(as_user "$ADMIN" "insert into purchases (supplier_id, status, items) values ('$SUP', 'recibida', '[{\"description\":\"X\",\"quantity\":1,\"unitCost\":5,\"partId\":$P1}]');")"
+
+LINES="[{\"description\":\"Simple\",\"quantity\":10,\"unitCost\":50,\"partId\":$P1},{\"description\":\"Negro\",\"quantity\":4,\"unitCost\":60,\"partId\":$P2,\"variantId\":$V1},{\"description\":\"Flete\",\"quantity\":1,\"unitCost\":300}]"
+PS="$(scalar "insert into purchases (supplier_id, reference, items) values ('$SUP', 'S-1', '$LINES') returning id;")"
+check "crear la compra no mueve el stock" "5|3" "select (select stock from hub_parts where id = $P1) || '|' || (select stock from hub_parts where id = $P2);"
+check "marcarla recibida a mano se rechaza" "ERROR:  Para recibir una compra con productos usa «Recibir»: así suma al stock." "$(as_user "$ADMIN" "update purchases set status = 'recibida' where id = '$PS';")"
+check "stock_received_at no se escribe desde el navegador" "ERROR:  permission denied for table purchases" "$(as_user "$ADMIN" "update purchases set stock_received_at = now() where id = '$PS';")"
+check "un usuario normal no puede recibir" "ERROR:  Solo un administrador puede recibir una compra." "$(as_user "$USER_A" "select receive_purchase('$PS');")"
+check "anon no puede ni invocar receive_purchase" "ERROR:  permission denied for function receive_purchase" "$(as_anon "select receive_purchase('$PS');")"
+
+scalar "$(as_user "$ADMIN" "select receive_purchase('$PS');")" >/dev/null
+check "recibir suma al producto simple y a la opcion" "15|7" "select (select stock from hub_parts where id = $P1) || '|' || (select stock from hub_parts where id = $P2);"
+check "la opcion Negro subio de 2 a 6 y Gris sigue en 1" "6|1" "select (select stock from product_variants where id = $V1) || '|' || (select stock from product_variants where id = $V2);"
+check "la compra queda recibida y con su marca" "recibida|true" "select status || '|' || (stock_received_at is not null) from purchases where id = '$PS';"
+check "recibir dos veces se rechaza" "ERROR:  Esa compra ya se recibió y ya sumó al stock." "$(as_user "$ADMIN" "select receive_purchase('$PS');")"
+check "y el stock no se duplica" "15|7" "select (select stock from hub_parts where id = $P1) || '|' || (select stock from hub_parts where id = $P2);"
+check "una compra recibida no cambia de lineas" "ERROR:  Una compra recibida ya sumó al stock: no cambia de proveedor ni de líneas." "$(as_user "$ADMIN" "update purchases set items = '[]' where id = '$PS';")"
+check "ni vuelve a pedida" "ERROR:  Una compra recibida ya sumó al stock: no vuelve atrás. Corrige el stock en el producto." "$(as_user "$ADMIN" "update purchases set status = 'pedida' where id = '$PS';")"
+check "ni se borra (cero filas)" "0" "$(as_user "$ADMIN" "with d as (delete from purchases where id = '$PS' returning 1) select count(*) from d;")"
+check "pero se puede pagar despues" "t" "$(as_user "$ADMIN" "select pay_purchase('$PS', 'efectivo') is not null;")"
+
+PN="$(scalar "insert into purchases (supplier_id, reference, items) values ('$SUP', 'S-2', '[{\"description\":\"Flete\",\"quantity\":1,\"unitCost\":300}]') returning id;")"
+check "sin productos enlazados se puede marcar recibida a mano" "recibida" "$(as_user "$ADMIN" "update purchases set status = 'recibida' where id = '$PN' returning status;")"
+PC="$(scalar "insert into purchases (supplier_id, reference, status, items) values ('$SUP', 'S-3', 'cancelada', '$LINES') returning id;")"
+check "una cancelada no se recibe" "ERROR:  Solo una compra pedida se puede recibir." "$(as_user "$ADMIN" "select receive_purchase('$PC');")"
+check "y el stock sigue igual" "15|7" "select (select stock from hub_parts where id = $P1) || '|' || (select stock from hub_parts where id = $P2);"
+
+PZ="$(scalar "insert into purchases (supplier_id, reference, items) values ('$SUP', 'S-4', '[{\"description\":\"Z\",\"quantity\":2,\"unitCost\":1,\"partId\":$P1}]') returning id;")"
+scalar "insert into product_variants (product_id, name, stock) values ($P1, 'Nueva', 0);" >/dev/null
+check "si el producto gano opciones, recibir falla sin tocar nada" "ERROR:  Ese producto ahora tiene opciones: edita la compra y elige a cuál le suma." "$(as_user "$ADMIN" "select receive_purchase('$PZ');")"
+check "la compra sigue pedida" "pedida|true" "select status || '|' || (stock_received_at is null) from purchases where id = '$PZ';"
+
+apply supabase/migrations/0074_purchase_receive_stock.sql
+check "repetir la migracion no pierde la marca" "t" "select stock_received_at is not null from purchases where id = '$PS';"
+scalar "delete from purchases; delete from suppliers; delete from business_expenses; delete from product_variants where product_id in ($P1, $P2); delete from hub_parts where id in ($P1, $P2);" >/dev/null
+
+echo "→ Camino de actualizacion de la 0074"
+apply supabase/migrations/0074_purchase_receive_stock.sql upgrade
+apply supabase/migrations/0074_purchase_receive_stock.sql upgrade
+echo "   (aplicada dos veces)"
 
 # --- Resumen ------------------------------------------------------------------
 

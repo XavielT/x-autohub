@@ -124,4 +124,47 @@ describe('AdminCompras', () => {
     c.removeSupplier(c.suppliers()[0]);
     await vi.waitFor(() => expect(c.suppliers()).toHaveLength(0));
   });
+
+  it('recibir marca la compra y cuenta las unidades que sumaría al stock', async () => {
+    const s = await mkSupplier();
+    await firstValueFrom(
+      TestBed.inject(PurchaseService).save({
+        id: null, supplierId: s.id, date: '2026-12-10', reference: 'R-1', status: 'pedida', note: '',
+        items: [{ description: 'Pastillas', quantity: 4, unitCost: 100, partId: 1 }, { description: 'Flete', quantity: 1, unitCost: 50 }],
+      }),
+    );
+    const { c, fixture, el } = await montar();
+    expect(c.canReceive(c.purchases()[0])).toBe(true);
+    expect(c.units(c.purchases()[0])).toBe(4);
+
+    c.startReceive(c.purchases()[0]);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Se sumarán 4 unidades');
+    c.confirmReceive(c.purchases()[0]);
+    await vi.waitFor(() => expect(c.purchases()[0].status).toBe('recibida'));
+    fixture.detectChanges();
+
+    expect(c.purchases()[0].stockReceivedAt).not.toBeNull();
+    expect(c.canReceive(c.purchases()[0])).toBe(false);
+    expect(el.textContent).toContain('Sumó al stock');
+    expect(toast.show).toHaveBeenCalledWith('Compra recibida. Se sumaron 4 unidades al stock.');
+  });
+
+  it('una compra recibida no se vuelve a recibir, no se borra ni cambia de líneas', async () => {
+    const s = await mkSupplier();
+    const api = TestBed.inject(PurchaseService);
+    const saved = await firstValueFrom(api.save({ id: null, supplierId: s.id, date: '2026-12-10', reference: '', status: 'pedida', note: '', items: [{ description: 'x', quantity: 2, unitCost: 10, partId: 1 }] }));
+    const { purchase } = await firstValueFrom(api.receive(saved));
+
+    await expect(firstValueFrom(api.receive(purchase))).rejects.toThrow(/ya se recibió/);
+    await expect(firstValueFrom(api.delete(purchase))).rejects.toThrow(/ya sumó al stock/);
+    await expect(firstValueFrom(api.save({ id: purchase.id, supplierId: s.id, date: '2026-12-10', reference: '', status: 'recibida', note: '', items: [] }))).rejects.toThrow(/no cambia/);
+  });
+
+  it('con productos enlazados no se marca recibida a mano', async () => {
+    const s = await mkSupplier();
+    await expect(
+      firstValueFrom(TestBed.inject(PurchaseService).save({ id: null, supplierId: s.id, date: '2026-12-10', reference: '', status: 'recibida', note: '', items: [{ description: 'x', quantity: 1, unitCost: 10, partId: 1 }] })),
+    ).rejects.toThrow(/usa «Recibir»/);
+  });
 });

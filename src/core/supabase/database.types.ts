@@ -173,11 +173,13 @@ export type PurchaseRow = {
   /** `YYYY-MM-DD`. */
   purchase_date: string;
   reference: string;
-  items: { description: string; quantity: number; unitCost: number }[];
+  items: { description: string; quantity: number; unitCost: number; partId?: number | null; variantId?: number | null }[];
   total: number;
   status: 'pedida' | 'recibida' | 'cancelada';
   /** El gasto en que quedó pagada; nulo si falta por pagar. */
   expense_id: string | null;
+  /** Cuándo sumó al stock (0074). Solo lo escribe `receive_purchase()`. */
+  stock_received_at: string | null;
   note: string;
   created_by: string | null;
   created_at: string;
@@ -1644,6 +1646,7 @@ export type Database = {
       is_admin: { Args: Record<string, never>; Returns: boolean };
       /** Paga una compra: crea su gasto y los ata, todo o nada. Devuelve el id del gasto (migración 0073). */
       pay_purchase: { Args: { p_id: string; p_method: string; p_date?: string; p_category?: string }; Returns: string };
+      receive_purchase: { Args: { p_id: string }; Returns: number };
       /** true para moderador y para admin (migración 0011). */
       is_moderator_or_admin: { Args: Record<string, never>; Returns: boolean };
       /**
