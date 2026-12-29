@@ -6,6 +6,7 @@ import { Skeleton } from '../../../../shared/ui/skeleton/skeleton';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { BusinessExpenseService } from '../../../../shared/services/business-expense.service';
 import { ToastService } from '../../../../shared/services/toast.service';
+import { SiteSettingsService } from '../../../../shared/services/site-settings.service';
 import { BusinessDocument, PAYMENT_METHOD_LABELS, PaymentMethod } from '../../../../shared/models/business-document.model';
 import {
   BusinessExpense,
@@ -18,6 +19,7 @@ import { newPaymentId, PAYMENT_METHODS } from '../../../../shared/utils/document
 import { round2, todayIso } from '../../../../shared/utils/document-totals';
 import { overdueDays } from '../../../../shared/utils/document-overdue';
 import { validateExpenseDraft } from '../../../../shared/utils/expense-rules';
+import { buildFinancePdf, financeCsv, movements } from '../../../../shared/utils/finance-export';
 import {
   PERIODS,
   PERIOD_LABELS,
@@ -26,7 +28,9 @@ import {
   balanceOf,
   inRange,
   openInvoices,
+  percentChange,
   periodRange,
+  previousRange,
   summarize,
 } from '../../../../shared/utils/finance-summary';
 
@@ -69,6 +73,7 @@ export class AdminFinanzas implements OnInit {
   private readonly documentsApi = inject(BusinessDocumentService);
   private readonly expensesApi = inject(BusinessExpenseService);
   private readonly toast = inject(ToastService);
+  private readonly settings = inject(SiteSettingsService);
 
   readonly periods = PERIODS;
   readonly periodLabels = PERIOD_LABELS;
@@ -88,6 +93,24 @@ export class AdminFinanzas implements OnInit {
 
   readonly range = computed(() => periodRange(this.period(), this.today));
   readonly summary = computed(() => summarize(this.documents(), this.expenses(), this.range()));
+
+  /** El período con el que se compara (el anterior), o `null` si no tiene (Todo). */
+  readonly previousPeriod = computed(() => previousRange(this.period(), this.today));
+  readonly previousSummary = computed(() => {
+    const range = this.previousPeriod();
+    return range ? summarize(this.documents(), this.expenses(), range) : null;
+  });
+
+  /** Cuánto cambió cada cifra contra el período anterior, en por ciento (`null` = no hay con qué comparar). */
+  readonly changes = computed(() => {
+    const now = this.summary();
+    const before = this.previousSummary();
+    return {
+      collected: before ? percentChange(now.collected, before.collected) : null,
+      expenses: before ? percentChange(now.expenses, before.expenses) : null,
+      invoiced: before ? percentChange(now.invoiced, before.invoiced) : null,
+    };
+  });
 
   /** Lo que falta por cobrar **hoy** (no depende del período). */
   readonly open = computed(() => openInvoices(this.documents(), this.today));
@@ -141,6 +164,60 @@ export class AdminFinanzas implements OnInit {
   retry(): void {
     this.isLoading.set(true);
     this.load();
+  }
+
+  /** "▲ 12 % más que el período anterior". Vacío si no hay con qué comparar. */
+  changeText(percent: number | null): string {
+    if (percent === null) return '';
+    if (percent === 0) return 'igual que el período anterior';
+    return `${percent > 0 ? '▲' : '▼'} ${Math.abs(percent)} % ${percent > 0 ? 'más' : 'menos'} que el período anterior`;
+  }
+
+  // --- Exportar ---
+
+  exportCsv(): void {
+    const rows = movements(this.documents(), this.expenses(), this.range());
+    if (rows.length === 0) {
+      this.toast.show('No hay cobros ni gastos en este período para exportar.', 'error');
+      return;
+    }
+    this.download(new Blob([financeCsv(rows)], { type: 'text/csv;charset=utf-8' }), `finanzas-${this.fileSuffix()}.csv`);
+  }
+
+  exportPdf(): void {
+    this.settings.getBusinessProfile().subscribe({
+      next: (profile) => this.savePdf(profile.legalName),
+      // El nombre del negocio es un extra: sin él, el PDF sale con "X AutoHub".
+      error: () => this.savePdf(''),
+    });
+  }
+
+  private savePdf(legalName: string): void {
+    const bytes = buildFinancePdf({
+      legalName,
+      periodLabel: PERIOD_LABELS[this.period()],
+      range: this.range(),
+      summary: this.summary(),
+      receivable: this.receivable(),
+      overdue: this.overdueTotal(),
+      aging: this.aging(),
+    });
+    this.download(new Blob([bytes as BlobPart], { type: 'application/pdf' }), `finanzas-${this.fileSuffix()}.pdf`);
+  }
+
+  private fileSuffix(): string {
+    return `${this.period()}-${this.today}`;
+  }
+
+  private download(blob: Blob, name: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   }
 
   setPeriod(period: PeriodId): void {

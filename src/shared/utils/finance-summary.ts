@@ -56,6 +56,37 @@ export function periodRange(period: PeriodId, today: string): DateRange {
   }
 }
 
+/**
+ * El período que se compara con `period`: el mes anterior para "Este mes", el mes antes del pasado para "Mes pasado", los 90
+ * días previos y el año anterior. "Todo" no tiene con qué compararse. Para un mes en curso se compara contra el mes **completo**
+ * anterior: a mitad de mes habrá menos cobrado, y la pantalla lo dice.
+ */
+export function previousRange(period: PeriodId, today: string): DateRange | null {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  switch (period) {
+    case 'mes':
+      return periodRange('mes_pasado', today);
+    case 'mes_pasado': {
+      const y = month <= 2 ? year - 1 : year;
+      const m = month <= 2 ? month + 10 : month - 2;
+      return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(lastDay(y, m))}` };
+    }
+    case 'ultimos_90':
+      return { from: addDaysIso(today, -179), to: addDaysIso(today, -90) };
+    case 'anio':
+      return { from: `${year - 1}-01-01`, to: `${year - 1}-12-31` };
+    case 'todo':
+      return null;
+  }
+}
+
+/** Cuánto cambió `current` respecto a `previous`, en por ciento entero. `null` si no hay base (el anterior es cero). */
+export function percentChange(current: number, previous: number): number | null {
+  if (!(previous > 0)) return null;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
 export function inRange(date: string, range: DateRange): boolean {
   return (range.from === null || date >= range.from) && (range.to === null || date <= range.to);
 }

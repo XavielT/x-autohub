@@ -9,6 +9,12 @@
 .fin__kpi--net .fin__kpi-value { color: #7fdca4; }
 .fin__kpi--net.is-loss .fin__kpi-value { color: #ff8d8f; }
 
+.fin__export { margin: -4px 0 16px; }
+// Verde = va bien (más cobrado, menos gasto), rojo = va mal; el color nunca va solo: el texto dice ▲ o ▼.
+.fin__change { font-size: 12px; color: var(--text-soft); }
+.fin__change.is-up { color: #7fdca4; }
+.fin__change.is-down { color: #ff8d8f; }
+
 .fin__split { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 16px; }
 
 .fin__rows { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }

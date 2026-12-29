@@ -21,17 +21,23 @@
         </button>
       }
     </div>
+    <div class="tl__actions fin__export">
+      <button type="button" class="tl__btn tl__btn--ghost" (click)="exportCsv()">Descargar Excel (CSV)</button>
+      <button type="button" class="tl__btn tl__btn--ghost" (click)="exportPdf()">Descargar PDF</button>
+    </div>
 
     <div class="fin__kpis">
       <article class="tl__card fin__kpi">
         <span class="fin__kpi-label">Cobrado</span>
         <strong class="fin__kpi-value">RD$ {{ summary().collected | number:'1.2-2' }}</strong>
         <span class="tl__muted">{{ summary().paymentsCount }} {{ summary().paymentsCount === 1 ? 'pago' : 'pagos' }}</span>
+        @if (changeText(changes().collected); as text) { <span class="fin__change" [class.is-up]="(changes().collected ?? 0) > 0" [class.is-down]="(changes().collected ?? 0) < 0">{{ text }}</span> }
       </article>
       <article class="tl__card fin__kpi">
         <span class="fin__kpi-label">Gastos</span>
         <strong class="fin__kpi-value">RD$ {{ summary().expenses | number:'1.2-2' }}</strong>
         <span class="tl__muted">{{ periodExpenses().length }} {{ periodExpenses().length === 1 ? 'gasto' : 'gastos' }}</span>
+        @if (changeText(changes().expenses); as text) { <span class="fin__change" [class.is-down]="(changes().expenses ?? 0) > 0" [class.is-up]="(changes().expenses ?? 0) < 0">{{ text }}</span> }
       </article>
       <article class="tl__card fin__kpi fin__kpi--net" [class.is-loss]="summary().net < 0">
         <span class="fin__kpi-label">{{ summary().net < 0 ? 'Pérdida' : 'Utilidad' }}</span>
@@ -42,8 +48,13 @@
         <span class="fin__kpi-label">Facturado</span>
         <strong class="fin__kpi-value">RD$ {{ summary().invoiced | number:'1.2-2' }}</strong>
         <span class="tl__muted">facturas emitidas en el período</span>
+        @if (changeText(changes().invoiced); as text) { <span class="fin__change" [class.is-up]="(changes().invoiced ?? 0) > 0" [class.is-down]="(changes().invoiced ?? 0) < 0">{{ text }}</span> }
       </article>
     </div>
+
+    @if (period() === 'mes') {
+      <p class="tl__muted">Este mes todavía no termina: se compara contra el mes anterior completo.</p>
+    }
 
     @if (summary().collectedByMethod.length > 0 || categoryShare().length > 0) {
       <div class="fin__split">

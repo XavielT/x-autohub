@@ -1,6 +1,6 @@
 import { BusinessDocument, DocumentPayment } from '../models/business-document.model';
 import { BusinessExpense } from '../models/business-expense.model';
-import { agingBuckets, inRange, openInvoices, periodRange, summarize } from './finance-summary';
+import { agingBuckets, inRange, openInvoices, percentChange, periodRange, previousRange, summarize } from './finance-summary';
 
 const pay = (date: string, amount: number, method: DocumentPayment['method'] = 'efectivo'): DocumentPayment => ({
   id: `${date}-${amount}`,
@@ -57,6 +57,33 @@ describe('finanzas: períodos', () => {
     expect(inRange('2026-11-30', r)).toBe(true);
     expect(inRange('2026-10-31', r)).toBe(false);
     expect(inRange('2026-12-01', r)).toBe(false);
+  });
+});
+
+describe('finanzas: comparar con el período anterior', () => {
+  it('cada período se compara con el que le toca', () => {
+    expect(previousRange('mes', '2026-11-26')).toEqual({ from: '2026-10-01', to: '2026-10-31' });
+    expect(previousRange('mes', '2027-01-10')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(previousRange('mes_pasado', '2026-11-26')).toEqual({ from: '2026-09-01', to: '2026-09-30' });
+    expect(previousRange('mes_pasado', '2027-01-15')).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    expect(previousRange('mes_pasado', '2027-02-15')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(previousRange('ultimos_90', '2026-11-26')).toEqual({ from: '2026-05-31', to: '2026-08-28' });
+    expect(previousRange('anio', '2026-11-26')).toEqual({ from: '2025-01-01', to: '2025-12-31' });
+    expect(previousRange('todo', '2026-11-26')).toBeNull();
+  });
+
+  it('los 90 días previos no se pisan con los actuales', () => {
+    const now = periodRange('ultimos_90', '2026-11-26');
+    const before = previousRange('ultimos_90', '2026-11-26')!;
+    expect(before.to! < now.from!).toBe(true);
+  });
+
+  it('el cambio es un por ciento entero, y sin base no hay cambio que decir', () => {
+    expect(percentChange(150, 100)).toBe(50);
+    expect(percentChange(50, 100)).toBe(-50);
+    expect(percentChange(100, 100)).toBe(0);
+    expect(percentChange(10, 0)).toBeNull();
+    expect(percentChange(0, 0)).toBeNull();
   });
 });
 

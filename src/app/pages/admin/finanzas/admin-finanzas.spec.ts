@@ -191,6 +191,69 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
     });
   });
 
+  describe('comparar y exportar', () => {
+    const expenseOn = (date: string, amount: number) =>
+      firstValueFrom(TestBed.inject(BusinessExpenseService).save({ id: null, date, amount, category: 'otros', vendor: '', method: 'efectivo', note: '' }));
+    const monthsAgo = (n: number) => {
+      const d = new Date();
+      d.setDate(1);
+      d.setMonth(d.getMonth() - n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-10`;
+    };
+
+    it('compara cada cifra con el período anterior y lo dice con palabras', async () => {
+      await expenseOn(today, 150);
+      await expenseOn(monthsAgo(1), 100);
+      const { c, el } = await montar();
+
+      expect(c.changes().expenses).toBe(50);
+      expect(c.changes().collected).toBeNull(); // el mes pasado no hubo cobros: no hay base
+      expect(c.changeText(50)).toBe('▲ 50 % más que el período anterior');
+      expect(c.changeText(-20)).toBe('▼ 20 % menos que el período anterior');
+      expect(c.changeText(0)).toBe('igual que el período anterior');
+      expect(c.changeText(null)).toBe('');
+      expect(el.textContent).toContain('▲ 50 % más que el período anterior');
+      expect(el.textContent).toContain('compara contra el mes anterior completo');
+    });
+
+    it('"Todo" no se compara con nada', async () => {
+      const { c } = await montar();
+      c.setPeriod('todo');
+
+      expect(c.previousSummary()).toBeNull();
+      expect(c.changes()).toEqual({ collected: null, expenses: null, invoiced: null });
+    });
+
+    it('sin movimientos no exporta el CSV y avisa', async () => {
+      const { c } = await montar();
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+      c.exportCsv();
+
+      expect(click).not.toHaveBeenCalled();
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('No hay cobros ni gastos'), 'error');
+      click.mockRestore();
+    });
+
+    it('con movimientos descarga el CSV y el PDF del período', async () => {
+      await expenseOn(today, 80);
+      const { c } = await montar();
+      const names: string[] = [];
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        names.push(this.download);
+      });
+      URL.createObjectURL = vi.fn(() => 'blob:x');
+      URL.revokeObjectURL = vi.fn();
+
+      c.exportCsv();
+      c.exportPdf();
+      await vi.waitFor(() => expect(names).toHaveLength(2));
+
+      expect(names).toEqual([`finanzas-mes-${today}.csv`, `finanzas-mes-${today}.pdf`]);
+      click.mockRestore();
+    });
+  });
+
   it('cambiar de período recalcula el resumen', async () => {
     const { c } = await montar();
     const mes = c.range();
