@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Skeleton } from '../../../../shared/ui/skeleton/skeleton';
 import { FixedExpenses } from './fijos/fixed-expenses';
+import { FinanceTargetsPanel } from './metas/finance-targets';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { BusinessExpenseService } from '../../../../shared/services/business-expense.service';
 import { ToastService } from '../../../../shared/services/toast.service';
@@ -65,7 +66,7 @@ const toDraft = (e: BusinessExpense): ExpenseDraft => ({
  */
 @Component({
   selector: 'app-admin-finanzas',
-  imports: [DatePipe, DecimalPipe, RouterLink, Skeleton, FixedExpenses],
+  imports: [DatePipe, DecimalPipe, RouterLink, Skeleton, FixedExpenses, FinanceTargetsPanel],
   templateUrl: './admin-finanzas.html',
   styleUrl: './admin-finanzas.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

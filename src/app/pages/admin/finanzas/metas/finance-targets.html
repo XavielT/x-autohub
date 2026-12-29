@@ -1,0 +1,65 @@
+<section class="ft" aria-labelledby="ft-title">
+  <div class="tl__row">
+    <h3 class="tl__name" id="ft-title">Metas del mes</h3>
+    @if (!editing()) { <button type="button" class="tl__btn tl__btn--small tl__btn--ghost" (click)="edit()">{{ hasTargets() ? 'Editar metas' : '+ Poner metas' }}</button> }
+  </div>
+  <p class="tl__sub">Siempre del mes en curso. La meta de cobros se quiere alcanzar; el presupuesto de cada categoría, no pasarlo.</p>
+
+  @if (editing()) {
+    <form class="tl__card" (submit)="$event.preventDefault(); save()" novalidate>
+      <div class="tl__form">
+        <label class="tl__field tl__field--wide">
+          <span>Meta de cobros del mes RD$ <small class="tl__muted">(vacío = sin meta)</small></span>
+          <input class="tl__input" type="text" name="income" inputmode="decimal" autocomplete="off" [value]="valueOf('income')" (input)="setValue('income', $event)" />
+        </label>
+        @for (c of categories; track c) {
+          <label class="tl__field">
+            <span>Presupuesto: {{ categoryLabels[c] }} RD$</span>
+            <input class="tl__input" type="text" [name]="'budget-' + c" inputmode="decimal" autocomplete="off" [value]="valueOf(c)" (input)="setValue(c, $event)" />
+          </label>
+        }
+      </div>
+      <div class="tl__actions">
+        <button type="button" class="tl__btn tl__btn--ghost" (click)="cancel()" [disabled]="isSaving()">Cancelar</button>
+        <button type="submit" class="tl__btn" [disabled]="isSaving()" [attr.aria-busy]="isSaving()">{{ isSaving() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  } @else if (!isLoading() && !hasTargets()) {
+    <p class="tl__empty">Todavía no hay metas. Pon una meta de cobros y un tope por categoría para ver cómo va el mes.</p>
+  }
+
+  @if (income(); as p) {
+    <article class="tl__card ft__item">
+      <div class="tl__row">
+        <span class="tl__name">Cobros</span>
+        <strong>RD$ {{ p.actual | number:'1.2-2' }} <small class="tl__muted">de RD$ {{ p.target | number:'1.2-2' }}</small></strong>
+      </div>
+      <div class="ft__bar" role="progressbar" aria-label="Avance de la meta de cobros" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="p.percent > 100 ? 100 : p.percent">
+        <span class="ft__fill ft__fill--ok" [style.width.%]="p.percent > 100 ? 100 : p.percent"></span>
+      </div>
+      <p class="tl__sub">
+        {{ p.percent }} %
+        @if (p.over > 0) { · <strong class="ft__good">Meta superada por RD$ {{ p.over | number:'1.2-2' }}</strong> }
+        @else { · faltan RD$ {{ p.remaining | number:'1.2-2' }} }
+      </p>
+    </article>
+  }
+
+  @for (b of budgets(); track b.category) {
+    <article class="tl__card ft__item">
+      <div class="tl__row">
+        <span class="tl__name">{{ b.label }}</span>
+        <strong>RD$ {{ b.actual | number:'1.2-2' }} <small class="tl__muted">de RD$ {{ b.target | number:'1.2-2' }}</small></strong>
+      </div>
+      <div class="ft__bar" role="progressbar" [attr.aria-label]="'Presupuesto de ' + b.label" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="b.percent > 100 ? 100 : b.percent">
+        <span class="ft__fill" [class.ft__fill--ok]="b.state === 'bien'" [class.ft__fill--warn]="b.state === 'cerca'" [class.ft__fill--bad]="b.state === 'pasado'" [style.width.%]="b.percent > 100 ? 100 : b.percent"></span>
+      </div>
+      <p class="tl__sub">
+        {{ b.percent }} %
+        @if (b.over > 0) { · <strong class="ft__bad">Te pasaste por RD$ {{ b.over | number:'1.2-2' }}</strong> }
+        @else if (b.state === 'cerca') { · <strong class="ft__warn">Cerca del tope</strong>, quedan RD$ {{ b.remaining | number:'1.2-2' }} }
+        @else { · quedan RD$ {{ b.remaining | number:'1.2-2' }} }
+      </p>
+    </article>
+  }
+</section>

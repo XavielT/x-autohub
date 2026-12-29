@@ -153,6 +153,14 @@ export type RecurringExpenseRow = {
   updated_at: string;
 }
 
+/** Meta mensual de cobros (`income`) o presupuesto de una categoría de gasto (migración 0072). Solo un admin lee y escribe. */
+export type FinanceTargetRow = {
+  key: 'income' | BusinessExpenseRow['category'];
+  amount: number;
+  updated_by: string | null;
+  updated_at: string;
+}
+
 /** A qué se refiere una reseña. Migración 0020. */
 export type ReviewTargetDb = 'product' | 'service';
 
@@ -1361,6 +1369,13 @@ export type Database = {
         Row: BusinessCustomerRow;
         Insert: Insert<BusinessCustomerRow, 'name'>;
         Update: Partial<Omit<BusinessCustomerRow, 'name_key'>>;
+        Relationships: [];
+      };
+      /** Metas y presupuestos de Finanzas (0072). Solo admin. */
+      finance_targets: {
+        Row: FinanceTargetRow;
+        Insert: Insert<FinanceTargetRow, 'key' | 'amount'>;
+        Update: Partial<FinanceTargetRow>;
         Relationships: [];
       };
       /** Plantillas de gastos fijos (0071). Solo admin. */

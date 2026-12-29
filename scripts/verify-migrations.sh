@@ -3601,6 +3601,30 @@ apply supabase/migrations/0071_recurring_expenses.sql upgrade
 apply supabase/migrations/0071_recurring_expenses.sql upgrade
 echo "   (aplicada dos veces)"
 
+echo "→ Metas y presupuestos de Finanzas: solo admin, una por clave y montos positivos (migracion 0072)"
+scalar "delete from finance_targets;" >/dev/null
+check "anon no lee las metas" "ERROR:  permission denied for table finance_targets" "$(as_anon "select count(*) from finance_targets;")"
+check "un usuario normal ve cero" "0" "$(as_user "$USER_A" "select count(*) from finance_targets;")"
+check "y no puede poner una" "ERROR:  new row violates row-level security policy for table \"finance_targets\"" "$(as_user "$USER_A" "insert into finance_targets (key, amount) values ('income', 10);")"
+check "el admin pone la meta de cobros" "200000.00" "$(as_user "$ADMIN" "insert into finance_targets (key, amount) values ('income', 200000) returning amount;")"
+check "y un presupuesto por categoria" "25000.00" "$(as_user "$ADMIN" "insert into finance_targets (key, amount) values ('alquiler', 25000) returning amount;")"
+check "la misma clave no se repite" "ERROR:  duplicate key value violates unique constraint \"finance_targets_pkey\"" "$(as_user "$ADMIN" "insert into finance_targets (key, amount) values ('alquiler', 1);")"
+check "pero un upsert la actualiza" "26000.00" "$(as_user "$ADMIN" "insert into finance_targets (key, amount) values ('alquiler', 26000) on conflict (key) do update set amount = excluded.amount returning amount;")"
+check "una clave inventada se rechaza" "ERROR:  new row for relation \"finance_targets\" violates check constraint \"finance_targets_key_check\"" "$(as_user "$ADMIN" "insert into finance_targets (key, amount) values ('viajes', 10);")"
+check "una meta de cero se rechaza (quitarla es borrar la fila)" "ERROR:  new row for relation \"finance_targets\" violates check constraint \"finance_targets_amount_check\"" "$(as_user "$ADMIN" "insert into finance_targets (key, amount) values ('otros', 0);")"
+check "quien la cambio queda anotado con la sesion del admin" "t" "$(as_user "$ADMIN" "select updated_by = '$ADMIN' from finance_targets where key = 'alquiler';")"
+check "un usuario normal no edita ni borra (cero filas)" "0|0" "$(as_user "$USER_A" "with u as (update finance_targets set amount = 1 returning 1), d as (delete from finance_targets returning 1) select (select count(*) from u) || '|' || (select count(*) from d);")"
+check "el admin borra una meta" "1" "$(as_user "$ADMIN" "with d as (delete from finance_targets where key = 'income' returning 1) select count(*) from d;")"
+check "queda la otra" "1" "select count(*) from finance_targets;"
+apply supabase/migrations/0072_finance_targets.sql
+check "repetir la migracion no pierde ni duplica nada" "1" "select count(*) from finance_targets;"
+scalar "delete from finance_targets;" >/dev/null
+
+echo "→ Camino de actualizacion de la 0072"
+apply supabase/migrations/0072_finance_targets.sql upgrade
+apply supabase/migrations/0072_finance_targets.sql upgrade
+echo "   (aplicada dos veces)"
+
 # --- Resumen ------------------------------------------------------------------
 
 echo

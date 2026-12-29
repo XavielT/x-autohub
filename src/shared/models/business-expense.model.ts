@@ -82,3 +82,11 @@ export interface RecurringExpense {
 
 /** Una plantilla mientras se edita. `id` nulo = una nueva. */
 export type RecurringDraft = Omit<RecurringExpense, 'id' | 'createdAt' | 'updatedAt'> & { id: string | null };
+
+/** La clave de una meta: la de cobros del mes, o el presupuesto mensual de una categoría de gasto. Tabla `finance_targets`, 0072. */
+export type FinanceTargetKey = 'income' | ExpenseCategory;
+
+export const FINANCE_TARGET_KEYS: readonly FinanceTargetKey[] = ['income', ...EXPENSE_CATEGORIES];
+
+/** Las metas puestas: lo que no está aquí no tiene meta. */
+export type FinanceTargets = Partial<Record<FinanceTargetKey, number>>;

@@ -1,0 +1,14 @@
+@use '../../../../../styles/admin-taller' as *;
+
+@include taller-base;
+
+.ft { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+.ft__bar { height: 10px; margin: 10px 0 4px; border-radius: 5px; background-color: var(--main-light); overflow: hidden; }
+.ft__fill { display: block; height: 100%; border-radius: 5px; background-color: var(--Hub); }
+.ft__fill--ok { background-color: #46be78; }
+.ft__fill--warn { background-color: #e0a526; }
+.ft__fill--bad { background-color: #e5484d; }
+// El color nunca va solo: el texto dice "Cerca del tope" o "Te pasaste".
+.ft__good { color: #7fdca4; }
+.ft__warn { color: #f0c24d; }
+.ft__bad { color: #ff8d8f; }
