@@ -6,6 +6,7 @@ import { AdminFinanzas } from './admin-finanzas';
 import { AuthService } from '../../../../shared/services/auth.service';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { BusinessExpenseService } from '../../../../shared/services/business-expense.service';
+import { RecurringExpenseService } from '../../../../shared/services/recurring-expense.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { draftFromTemplate } from '../../../../shared/utils/document-templates';
 import { addDaysIso, todayIso } from '../../../../shared/utils/document-totals';
@@ -252,6 +253,21 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
       expect(names).toEqual([`finanzas-mes-${today}.csv`, `finanzas-mes-${today}.pdf`]);
       click.mockRestore();
     });
+  });
+
+  it('generar un gasto fijo desde su sección lo mete al resumen del mes', async () => {
+    await firstValueFrom(
+      TestBed.inject(RecurringExpenseService).save({ id: null, name: 'Alquiler', amount: 25000, category: 'alquiler', vendor: '', method: 'transferencia', dayOfMonth: 1, isActive: true }),
+    );
+    const { c, el, fixture } = await montar();
+    expect(c.summary().expenses).toBe(0);
+
+    el.querySelector<HTMLButtonElement>('app-fixed-expenses .fx__pending .tl__btn')!.click();
+    await vi.waitFor(() => expect(c.expenses()).toHaveLength(1));
+    fixture.detectChanges();
+
+    expect(c.summary()).toMatchObject({ expenses: 25000, net: -25000 });
+    expect(c.summary().expensesByCategory).toEqual([{ category: 'alquiler', amount: 25000 }]);
   });
 
   it('cambiar de período recalcula el resumen', async () => {

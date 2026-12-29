@@ -3575,6 +3575,32 @@ apply supabase/migrations/0070_business_expenses.sql upgrade
 apply supabase/migrations/0070_business_expenses.sql upgrade
 echo "   (aplicada dos veces)"
 
+echo "→ Gastos fijos: solo admin, una vez por mes y borrar la plantilla deja sus gastos (migracion 0071)"
+scalar "delete from business_expenses; delete from recurring_expenses;" >/dev/null
+check "anon no lee los gastos fijos" "ERROR:  permission denied for table recurring_expenses" "$(as_anon "select count(*) from recurring_expenses;")"
+check "un usuario normal ve cero" "0" "$(as_user "$USER_A" "select count(*) from recurring_expenses;")"
+check "y no puede crear uno" "ERROR:  new row violates row-level security policy for table \"recurring_expenses\"" "$(as_user "$USER_A" "insert into recurring_expenses (name, amount) values ('X', 10);")"
+check "el admin crea una plantilla (por defecto dia 1, activa, transferencia)" "25000.00|1|true|transferencia" "$(as_user "$ADMIN" "insert into recurring_expenses (name, amount) values ('Alquiler', 25000) returning amount || '|' || day_of_month || '|' || is_active || '|' || method;")"
+check "un nombre en blanco se rechaza" "ERROR:  new row for relation \"recurring_expenses\" violates check constraint \"recurring_expenses_name_check\"" "$(as_user "$ADMIN" "insert into recurring_expenses (name, amount) values ('  ', 10);")"
+check "un monto de cero se rechaza" "ERROR:  new row for relation \"recurring_expenses\" violates check constraint \"recurring_expenses_amount_check\"" "$(as_user "$ADMIN" "insert into recurring_expenses (name, amount) values ('Y', 0);")"
+check "el dia 29 se rechaza (tiene que existir en todos los meses)" "ERROR:  new row for relation \"recurring_expenses\" violates check constraint \"recurring_expenses_day_of_month_check\"" "$(as_user "$ADMIN" "insert into recurring_expenses (name, amount, day_of_month) values ('Z', 10, 29);")"
+check "tampoco el dia 0" "ERROR:  new row for relation \"recurring_expenses\" violates check constraint \"recurring_expenses_day_of_month_check\"" "$(as_user "$ADMIN" "insert into recurring_expenses (name, amount, day_of_month) values ('Z', 10, 0);")"
+RID="$(scalar "select id from recurring_expenses where name = 'Alquiler';")"
+check "un gasto puede salir de la plantilla" "1" "$(as_user "$ADMIN" "with i as (insert into business_expenses (amount, expense_date, recurring_id) values (25000, '2026-12-01', '$RID') returning 1) select count(*) from i;")"
+check "pero la misma plantilla no genera otro gasto el mismo mes" "ERROR:  duplicate key value violates unique constraint \"business_expenses_recurring_month_idx\"" "$(as_user "$ADMIN" "insert into business_expenses (amount, expense_date, recurring_id) values (25000, '2026-12-20', '$RID');")"
+check "al mes siguiente si" "1" "$(as_user "$ADMIN" "with i as (insert into business_expenses (amount, expense_date, recurring_id) values (25000, '2027-01-01', '$RID') returning 1) select count(*) from i;")"
+check "y el mismo mes de otro año tambien" "1" "$(as_user "$ADMIN" "with i as (insert into business_expenses (amount, expense_date, recurring_id) values (25000, '2025-12-01', '$RID') returning 1) select count(*) from i;")"
+check "los gastos anotados a mano (sin plantilla) no tienen tope por mes" "2" "$(as_user "$ADMIN" "with i as (insert into business_expenses (amount, expense_date) values (10, '2026-12-02'), (10, '2026-12-02') returning 1) select count(*) from i;")"
+check "borrar la plantilla deja sus gastos, sin vinculo" "3|0" "$(as_user "$ADMIN" "delete from recurring_expenses where id = '$RID'; select count(*) filter (where recurring_id is null and amount = 25000) || '|' || count(*) filter (where recurring_id is not null) from business_expenses;")"
+scalar "delete from business_expenses;" >/dev/null
+apply supabase/migrations/0071_recurring_expenses.sql
+check "repetir la migracion no pierde ni duplica nada" "0" "select count(*) from recurring_expenses;"
+
+echo "→ Camino de actualizacion de la 0071"
+apply supabase/migrations/0071_recurring_expenses.sql upgrade
+apply supabase/migrations/0071_recurring_expenses.sql upgrade
+echo "   (aplicada dos veces)"
+
 # --- Resumen ------------------------------------------------------------------
 
 echo

@@ -145,6 +145,8 @@
       }
     </section>
 
+    <app-fixed-expenses [expenses]="expenses()" (generated)="reloadExpenses()" />
+
     <section class="fin__section" aria-labelledby="fin-expenses">
       <div class="tl__row">
         <h3 class="tl__name" id="fin-expenses">Gastos</h3>

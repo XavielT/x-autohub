@@ -3,6 +3,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Skeleton } from '../../../../shared/ui/skeleton/skeleton';
+import { FixedExpenses } from './fijos/fixed-expenses';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { BusinessExpenseService } from '../../../../shared/services/business-expense.service';
 import { ToastService } from '../../../../shared/services/toast.service';
@@ -64,7 +65,7 @@ const toDraft = (e: BusinessExpense): ExpenseDraft => ({
  */
 @Component({
   selector: 'app-admin-finanzas',
-  imports: [DatePipe, DecimalPipe, RouterLink, Skeleton],
+  imports: [DatePipe, DecimalPipe, RouterLink, Skeleton, FixedExpenses],
   templateUrl: './admin-finanzas.html',
   styleUrl: './admin-finanzas.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -158,6 +159,14 @@ export class AdminFinanzas implements OnInit {
         this.loadFailed.set(true);
         this.toast.show(error.message, 'error');
       },
+    });
+  }
+
+  /** Se anotaron gastos fijos desde su sección: vuelve a pedir los gastos para que entren al resumen. */
+  reloadExpenses(): void {
+    this.expensesApi.list().subscribe({
+      next: (list) => this.expenses.set(list),
+      error: (error: Error) => this.toast.show(error.message, 'error'),
     });
   }
 

@@ -9,7 +9,7 @@ import { round2 } from '../utils/document-totals';
 import { assertTouched } from './admin.service';
 
 /** Una sola cadena literal: ver `PRODUCT_COLUMNS` en `product.service.ts`. */
-const EXPENSE_COLUMNS = 'id, expense_date, amount, category, vendor, method, note, created_by, created_at, updated_at';
+const EXPENSE_COLUMNS = 'id, expense_date, amount, category, vendor, method, note, recurring_id, created_by, created_at, updated_at';
 
 const MOCK_STORAGE_KEY = 'x-autohub.business-expenses';
 
@@ -22,6 +22,7 @@ export function toBusinessExpense(row: BusinessExpenseRow): BusinessExpense {
     vendor: row.vendor,
     method: row.method,
     note: row.note,
+    recurringId: row.recurring_id,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   };
@@ -76,6 +77,7 @@ export class BusinessExpenseService {
         vendor: fields.vendor,
         method: fields.method,
         note: fields.note,
+        recurringId: previous ? previous.recurringId : (draft.recurringId ?? null),
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
       };
@@ -85,7 +87,11 @@ export class BusinessExpenseService {
 
     const request =
       draft.id === null
-        ? this.supabase.db.from('business_expenses').insert(fields).select(EXPENSE_COLUMNS).single()
+        ? this.supabase.db
+            .from('business_expenses')
+            .insert({ ...fields, ...(draft.recurringId && { recurring_id: draft.recurringId }) })
+            .select(EXPENSE_COLUMNS)
+            .single()
         : this.supabase.db.from('business_expenses').update(fields).eq('id', draft.id).select(EXPENSE_COLUMNS).single();
 
     return from(request).pipe(
@@ -115,6 +121,7 @@ export class BusinessExpenseService {
       if (!raw) return [];
       return (JSON.parse(raw) as BusinessExpense[]).map((e) => ({
         ...e,
+        recurringId: e.recurringId ?? null,
         createdAt: new Date(e.createdAt),
         updatedAt: new Date(e.updatedAt),
       }));

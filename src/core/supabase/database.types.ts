@@ -130,6 +130,24 @@ export type BusinessExpenseRow = {
   vendor: string;
   method: 'efectivo' | 'transferencia' | 'tarjeta' | 'cheque' | 'otro';
   note: string;
+  /** La plantilla de gasto fijo de la que salió (0071); nulo si se anotó a mano. */
+  recurring_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Plantilla de gasto fijo mensual (migración 0071). Solo un admin lee y escribe. */
+export type RecurringExpenseRow = {
+  id: string;
+  name: string;
+  amount: number;
+  category: BusinessExpenseRow['category'];
+  vendor: string;
+  method: BusinessExpenseRow['method'];
+  /** 1 a 28. */
+  day_of_month: number;
+  is_active: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -1343,6 +1361,13 @@ export type Database = {
         Row: BusinessCustomerRow;
         Insert: Insert<BusinessCustomerRow, 'name'>;
         Update: Partial<Omit<BusinessCustomerRow, 'name_key'>>;
+        Relationships: [];
+      };
+      /** Plantillas de gastos fijos (0071). Solo admin. */
+      recurring_expenses: {
+        Row: RecurringExpenseRow;
+        Insert: Insert<RecurringExpenseRow, 'name' | 'amount'>;
+        Update: Partial<RecurringExpenseRow>;
         Relationships: [];
       };
       /** Gastos del negocio (0070). Solo admin. */

@@ -1,0 +1,6 @@
+@use '../../../../../styles/admin-taller' as *;
+
+@include taller-base;
+
+.fx { margin-top: 24px; }
+.fx__pending { margin: 12px 0; border: 1px solid var(--Hub); }

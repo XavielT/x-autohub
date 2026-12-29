@@ -1,0 +1,98 @@
+<section class="fx" aria-labelledby="fx-title">
+  <div class="tl__row">
+    <h3 class="tl__name" id="fx-title">Gastos fijos</h3>
+    @if (!draft()) { <button type="button" class="tl__btn tl__btn--small tl__btn--ghost" (click)="newTemplate()">+ Nuevo gasto fijo</button> }
+  </div>
+  <p class="tl__sub">Lo que se paga cada mes (alquiler, internet, nómina…). Defínelo una vez y genera el gasto del mes con un toque.</p>
+
+  @if (pending().length > 0) {
+    <div class="tl__card fx__pending" role="status">
+      <p class="tl__sub">
+        <strong>{{ pending().length }} {{ pending().length === 1 ? 'gasto fijo falta' : 'gastos fijos faltan' }}</strong> este mes
+        (RD$ {{ pendingTotal() | number:'1.2-2' }}):
+        {{ pendingNames() }}.
+      </p>
+      <div class="tl__actions">
+        <button type="button" class="tl__btn" [disabled]="isGenerating()" [attr.aria-busy]="isGenerating()" (click)="generate()">
+          {{ isGenerating() ? 'Anotando…' : 'Generar los de este mes' }}
+        </button>
+      </div>
+    </div>
+  }
+
+  @if (draft(); as d) {
+    <form class="tl__card" (submit)="$event.preventDefault(); save()" novalidate>
+      <h3 class="tl__name">{{ d.id === null ? 'Nuevo gasto fijo' : 'Editar gasto fijo' }}</h3>
+      <div class="tl__form">
+        <label class="tl__field tl__field--wide">
+          <span>Nombre</span>
+          <input class="tl__input" type="text" name="name" maxlength="80" autocomplete="off" placeholder="Alquiler del local" [value]="d.name" (input)="setText('name', $event)" />
+        </label>
+        <label class="tl__field">
+          <span>Monto mensual RD$</span>
+          <input class="tl__input" type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" [value]="d.amount || ''" (input)="setNumber('amount', $event)" />
+        </label>
+        <label class="tl__field">
+          <span>Día del mes <small class="tl__muted">(1 a 28)</small></span>
+          <input class="tl__input" type="number" name="dayOfMonth" min="1" max="28" step="1" inputmode="numeric" [value]="d.dayOfMonth" (input)="setNumber('dayOfMonth', $event)" />
+        </label>
+        <label class="tl__field">
+          <span>En qué se gasta</span>
+          <select class="tl__input" name="category" (change)="setCategory($event)">
+            @for (c of categories; track c) { <option [value]="c" [selected]="d.category === c">{{ categoryLabels[c] }}</option> }
+          </select>
+        </label>
+        <label class="tl__field">
+          <span>Cómo se paga</span>
+          <select class="tl__input" name="method" (change)="setMethod($event)">
+            @for (m of methods; track m) { <option [value]="m" [selected]="d.method === m">{{ methodLabels[m] }}</option> }
+          </select>
+        </label>
+        <label class="tl__field tl__field--wide">
+          <span>A quién se le paga <small class="tl__muted">(opcional)</small></span>
+          <input class="tl__input" type="text" name="vendor" maxlength="120" autocomplete="off" [value]="d.vendor" (input)="setText('vendor', $event)" />
+        </label>
+        <label class="tl__field tl__field--check">
+          <input type="checkbox" name="isActive" [checked]="d.isActive" (change)="setActive($event)" />
+          Activo (se ofrece cada mes)
+        </label>
+      </div>
+      <div class="tl__actions">
+        <button type="button" class="tl__btn tl__btn--ghost" (click)="cancel()" [disabled]="isSaving()">Cancelar</button>
+        <button type="submit" class="tl__btn" [disabled]="isSaving()" [attr.aria-busy]="isSaving()">{{ isSaving() ? 'Guardando…' : 'Guardar' }}</button>
+      </div>
+    </form>
+  }
+
+  @if (!isLoading() && templates().length === 0 && !draft()) {
+    <p class="tl__empty">Todavía no hay gastos fijos. Crea el primero con "+ Nuevo gasto fijo".</p>
+  }
+
+  @if (templates().length > 0) {
+    <ul class="tl__list">
+      @for (t of templates(); track t.id) {
+        <li class="tl__card" [class.is-off]="!t.isActive">
+          <div class="tl__row">
+            <span class="tl__name">{{ t.name }}</span>
+            <strong>RD$ {{ t.amount | number:'1.2-2' }}</strong>
+          </div>
+          <p class="tl__sub">
+            Cada día {{ t.dayOfMonth }} · {{ categoryLabels[t.category] }} · {{ methodLabels[t.method] }}
+            @if (t.vendor) { · {{ t.vendor }} }
+          </p>
+          <p class="tl__badges">
+            @if (!t.isActive) { <span class="tl__badge tl__badge--bad">Apagado</span> }
+            @else if (isDone(t)) { <span class="tl__badge tl__badge--ok">Ya anotado este mes</span> }
+            @else { <span class="tl__badge tl__badge--info">Falta este mes</span> }
+          </p>
+          <div class="tl__actions">
+            <button type="button" class="tl__btn tl__btn--ghost" (click)="edit(t)">Editar</button>
+            <button type="button" class="tl__btn tl__btn--danger" [class.tl__btn--confirm]="confirmingDeleteId() === t.id" (click)="remove(t)">
+              {{ confirmingDeleteId() === t.id ? '¿Seguro? Toca otra vez' : 'Borrar' }}
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

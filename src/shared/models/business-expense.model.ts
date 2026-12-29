@@ -51,9 +51,34 @@ export interface BusinessExpense {
   method: PaymentMethod;
   /** El número de la factura del proveedor, por ejemplo. */
   note: string;
+  /** La plantilla de gasto fijo de la que salió (0071). Nulo si se anotó a mano. */
+  recurringId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-/** Un gasto mientras se edita. `id` nulo = uno nuevo. */
-export type ExpenseDraft = Omit<BusinessExpense, 'id' | 'createdAt' | 'updatedAt'> & { id: string | null };
+/**
+ * Un gasto mientras se edita. `id` nulo = uno nuevo. `recurringId` solo importa al crearlo (al editar, el vínculo con su
+ * plantilla no cambia).
+ */
+export type ExpenseDraft = Omit<BusinessExpense, 'id' | 'createdAt' | 'updatedAt' | 'recurringId'> & {
+  id: string | null;
+  recurringId?: string | null;
+};
+
+/** Una plantilla de gasto fijo: se repite cada mes el `dayOfMonth` (1 a 28). Tabla `recurring_expenses`, migración 0071. */
+export interface RecurringExpense {
+  id: string;
+  name: string;
+  amount: number;
+  category: ExpenseCategory;
+  vendor: string;
+  method: PaymentMethod;
+  dayOfMonth: number;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Una plantilla mientras se edita. `id` nulo = una nueva. */
+export type RecurringDraft = Omit<RecurringExpense, 'id' | 'createdAt' | 'updatedAt'> & { id: string | null };
