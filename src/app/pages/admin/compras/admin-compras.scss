@@ -1,0 +1,11 @@
+@use '../../../../styles/admin-taller' as *;
+
+@include taller-base;
+
+.cp { display: flex; flex-direction: column; gap: 12px; }
+.cp__kpi { display: flex; flex-direction: column; gap: 2px; }
+.cp__kpi-value { font-size: 1.5rem; }
+.cp__lines-title { margin-top: 8px; }
+.cp__line { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; margin-bottom: 8px; }
+.cp__line-desc { grid-column: 1 / -1; }
+.cp__pay-method { min-width: 160px; }

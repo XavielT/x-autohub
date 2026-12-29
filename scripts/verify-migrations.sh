@@ -3625,6 +3625,62 @@ apply supabase/migrations/0072_finance_targets.sql upgrade
 apply supabase/migrations/0072_finance_targets.sql upgrade
 echo "   (aplicada dos veces)"
 
+echo "→ Proveedores y compras: solo admin, total calculado y pago atomico (migracion 0073)"
+scalar "delete from purchases; delete from suppliers; delete from business_expenses;" >/dev/null
+check "anon no lee los proveedores" "ERROR:  permission denied for table suppliers" "$(as_anon "select count(*) from suppliers;")"
+check "anon no lee las compras" "ERROR:  permission denied for table purchases" "$(as_anon "select count(*) from purchases;")"
+check "un usuario normal no crea un proveedor" "ERROR:  new row violates row-level security policy for table \"suppliers\"" "$(as_user "$USER_A" "insert into suppliers (name) values ('X');")"
+check "un proveedor sin nombre se rechaza" "ERROR:  new row for relation \"suppliers\" violates check constraint \"suppliers_name_check\"" "$(as_user "$ADMIN" "insert into suppliers (name) values ('   ');")"
+SUP="$(scalar "insert into suppliers (name, phone) values ('Autopartes Prueba', '809 555 0199') returning id;")"
+check "el admin ve su proveedor" "1" "$(as_user "$ADMIN" "select count(*) from suppliers;")"
+check "un usuario normal ve cero proveedores" "0" "$(as_user "$USER_A" "select count(*) from suppliers;")"
+
+ITEMS='[{"description":"Pastillas","quantity":2,"unitCost":1500.50},{"description":"Filtro","quantity":1,"unitCost":200}]'
+check "el total de la compra lo calcula la base" "3201.00" "$(as_user "$ADMIN" "insert into purchases (supplier_id, reference, items) values ('$SUP', 'F-100', '$ITEMS') returning total;")"
+PUR="$(scalar "select id from purchases where reference = 'F-100';")"
+check "mandar el total a mano se rechaza" "ERROR:  permission denied for table purchases" "$(as_user "$ADMIN" "insert into purchases (supplier_id, items, total) values ('$SUP', '$ITEMS', 1);")"
+check "una cantidad de cero se rechaza" "ERROR:  La cantidad tiene que ser mayor que cero y el costo no puede ser negativo." "$(as_user "$ADMIN" "insert into purchases (supplier_id, items) values ('$SUP', '[{\"description\":\"X\",\"quantity\":0,\"unitCost\":5}]');")"
+check "una linea sin descripcion se rechaza" "ERROR:  Cada línea de la compra necesita una descripción." "$(as_user "$ADMIN" "insert into purchases (supplier_id, items) values ('$SUP', '[{\"description\":\" \",\"quantity\":1,\"unitCost\":5}]');")"
+check "un estado inventado se rechaza" "ERROR:  new row for relation \"purchases\" violates check constraint \"purchases_status_check\"" "$(as_user "$ADMIN" "insert into purchases (supplier_id, items, status) values ('$SUP', '[]', 'robada');")"
+check "un usuario normal no ve compras" "0" "$(as_user "$USER_A" "select count(*) from purchases;")"
+
+check "un usuario normal no puede pagar" "ERROR:  Solo un administrador puede pagar una compra." "$(as_user "$USER_A" "select pay_purchase('$PUR', 'efectivo');")"
+check "anon no puede ni invocar pay_purchase" "ERROR:  permission denied for function pay_purchase" "$(as_anon "select pay_purchase('$PUR', 'efectivo');")"
+check "un metodo de pago inventado no deja gasto a medias" "ERROR:  new row for relation \"business_expenses\" violates check constraint \"business_expenses_method_check\"" "$(as_user "$ADMIN" "select pay_purchase('$PUR', 'trueque');")"
+check "y la compra sigue sin pagar" "t" "$(as_user "$ADMIN" "select expense_id is null from purchases where id = '$PUR';")"
+scalar "$(as_user "$ADMIN" "select pay_purchase('$PUR', 'transferencia', current_date, 'repuestos');")" >/dev/null
+check "el admin paga: el gasto sale con el total" "3201.00" "select amount from business_expenses;"
+check "con el nombre del proveedor y la referencia" "Autopartes Prueba|Compra F-100|repuestos" "select vendor || '|' || note || '|' || category from business_expenses;"
+check "la compra queda atada a su gasto" "t" "select expense_id = (select id from business_expenses) from purchases where id = '$PUR';"
+check "pagar dos veces se rechaza" "ERROR:  Esa compra ya está pagada." "$(as_user "$ADMIN" "select pay_purchase('$PUR', 'efectivo');")"
+check "solo hay un gasto" "1" "select count(*) from business_expenses;"
+check "una compra pagada no cambia de lineas" "ERROR:  Una compra pagada ya no cambia de proveedor ni de líneas: el gasto salió con ese monto." "$(as_user "$ADMIN" "update purchases set items = '[]' where id = '$PUR';")"
+check "ni se cancela" "ERROR:  Una compra pagada no se puede cancelar: borra primero su gasto en Finanzas." "$(as_user "$ADMIN" "update purchases set status = 'cancelada' where id = '$PUR';")"
+check "pero si se puede marcar recibida" "recibida" "$(as_user "$ADMIN" "update purchases set status = 'recibida' where id = '$PUR' returning status;")"
+check "el navegador no mueve expense_id" "ERROR:  permission denied for table purchases" "$(as_user "$ADMIN" "update purchases set expense_id = null where id = '$PUR';")"
+check "una compra pagada no se borra (cero filas)" "0" "$(as_user "$ADMIN" "with d as (delete from purchases where id = '$PUR' returning 1) select count(*) from d;")"
+check "un proveedor con compras no se borra" "ERROR:  update or delete on table \"suppliers\" violates foreign key constraint \"purchases_supplier_id_fkey\" on table \"purchases\"" "$(as_user "$ADMIN" "delete from suppliers where id = '$SUP';")"
+
+PUR0="$(scalar "insert into purchases (supplier_id, reference, items, status) values ('$SUP', 'F-0', '[]', 'pedida') returning id;")"
+check "una compra sin monto no se paga" "ERROR:  La compra no tiene monto que pagar." "$(as_user "$ADMIN" "select pay_purchase('$PUR0', 'efectivo');")"
+PURC="$(scalar "insert into purchases (supplier_id, reference, items, status) values ('$SUP', 'F-C', '$ITEMS', 'cancelada') returning id;")"
+check "una cancelada no se paga" "ERROR:  Una compra cancelada no se paga." "$(as_user "$ADMIN" "select pay_purchase('$PURC', 'efectivo');")"
+check "una compra sin pagar si se borra" "1" "$(as_user "$ADMIN" "with d as (delete from purchases where id = '$PUR0' returning 1) select count(*) from d;")"
+
+scalar "delete from business_expenses;" >/dev/null
+check "si se borra el gasto, la compra vuelve a por pagar" "t" "select expense_id is null from purchases where id = '$PUR';"
+scalar "$(as_user "$ADMIN" "select pay_purchase('$PUR', 'efectivo');")" >/dev/null
+check "y se puede pagar de nuevo" "3201.00" "select amount from business_expenses;"
+apply supabase/migrations/0073_suppliers_purchases.sql
+check "repetir la migracion no pierde ni duplica nada" "1" "select count(*) from business_expenses;"
+check "ni suelta la compra de su gasto" "t" "select expense_id is not null from purchases where id = '$PUR';"
+scalar "delete from purchases; delete from suppliers; delete from business_expenses;" >/dev/null
+
+echo "→ Camino de actualizacion de la 0073"
+apply supabase/migrations/0073_suppliers_purchases.sql upgrade
+apply supabase/migrations/0073_suppliers_purchases.sql upgrade
+echo "   (aplicada dos veces)"
+
 # --- Resumen ------------------------------------------------------------------
 
 echo

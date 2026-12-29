@@ -153,6 +153,37 @@ export type RecurringExpenseRow = {
   updated_at: string;
 }
 
+/** Un proveedor (migración 0073). Solo un admin lo lee y escribe. */
+export type SupplierRow = {
+  id: string;
+  name: string;
+  phone: string;
+  rnc: string;
+  note: string;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Una compra a un proveedor (migración 0073). `total` lo calcula la base y `expense_id` solo lo escribe `pay_purchase()`. */
+export type PurchaseRow = {
+  id: string;
+  supplier_id: string;
+  /** `YYYY-MM-DD`. */
+  purchase_date: string;
+  reference: string;
+  items: { description: string; quantity: number; unitCost: number }[];
+  total: number;
+  status: 'pedida' | 'recibida' | 'cancelada';
+  /** El gasto en que quedó pagada; nulo si falta por pagar. */
+  expense_id: string | null;
+  note: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 /** Meta mensual de cobros (`income`) o presupuesto de una categoría de gasto (migración 0072). Solo un admin lee y escribe. */
 export type FinanceTargetRow = {
   key: 'income' | BusinessExpenseRow['category'];
@@ -1371,6 +1402,20 @@ export type Database = {
         Update: Partial<Omit<BusinessCustomerRow, 'name_key'>>;
         Relationships: [];
       };
+      /** Proveedores (0073). Solo admin. */
+      suppliers: {
+        Row: SupplierRow;
+        Insert: Insert<SupplierRow, 'name'>;
+        Update: Partial<SupplierRow>;
+        Relationships: [];
+      };
+      /** Compras a proveedores (0073). Solo admin; el total y `expense_id` no se mandan desde el navegador. */
+      purchases: {
+        Row: PurchaseRow;
+        Insert: Insert<PurchaseRow, 'supplier_id' | 'items'>;
+        Update: Partial<PurchaseRow>;
+        Relationships: [];
+      };
       /** Metas y presupuestos de Finanzas (0072). Solo admin. */
       finance_targets: {
         Row: FinanceTargetRow;
@@ -1597,6 +1642,8 @@ export type Database = {
     };
     Functions: {
       is_admin: { Args: Record<string, never>; Returns: boolean };
+      /** Paga una compra: crea su gasto y los ata, todo o nada. Devuelve el id del gasto (migración 0073). */
+      pay_purchase: { Args: { p_id: string; p_method: string; p_date?: string; p_category?: string }; Returns: string };
       /** true para moderador y para admin (migración 0011). */
       is_moderator_or_admin: { Args: Record<string, never>; Returns: boolean };
       /**

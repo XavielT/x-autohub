@@ -1,0 +1,206 @@
+<section class="cp" aria-labelledby="cp-title">
+  <h2 class="tl__name" id="cp-title">Compras y proveedores</h2>
+  <p class="tl__sub">A quién le compras, qué pediste y qué falta por pagar. Pagar una compra anota su gasto en Finanzas; no cambia el stock de la tienda.</p>
+
+  @if (loadError()) {
+    <div class="tl__card" role="alert">
+      <p class="tl__sub">No se pudieron cargar las compras.</p>
+      <div class="tl__actions"><button type="button" class="tl__btn" (click)="load()">Reintentar</button></div>
+    </div>
+  } @else if (isLoading()) {
+    <app-skeleton />
+  } @else {
+    <div class="tl__chips" role="group" aria-label="Sección">
+      <button type="button" class="tl__chip" [class.is-active]="tab() === 'compras'" [attr.aria-pressed]="tab() === 'compras'" (click)="tab.set('compras')">Compras</button>
+      <button type="button" class="tl__chip" [class.is-active]="tab() === 'proveedores'" [attr.aria-pressed]="tab() === 'proveedores'" (click)="tab.set('proveedores')">Proveedores</button>
+    </div>
+
+    @if (tab() === 'compras') {
+      <div class="tl__card cp__kpi" role="status">
+        <span class="tl__muted">Por pagar a proveedores</span>
+        <strong class="cp__kpi-value">RD$ {{ payable() | number:'1.2-2' }}</strong>
+        <span class="tl__muted">en {{ payableCount() }} {{ payableCount() === 1 ? 'compra' : 'compras' }}</span>
+      </div>
+
+      <div class="tl__row">
+        <div class="tl__chips" role="group" aria-label="Filtrar compras">
+          <button type="button" class="tl__chip" [class.is-active]="filter() === 'todas'" [attr.aria-pressed]="filter() === 'todas'" (click)="filter.set('todas')">Todas</button>
+          <button type="button" class="tl__chip" [class.is-active]="filter() === 'porPagar'" [attr.aria-pressed]="filter() === 'porPagar'" (click)="filter.set('porPagar')">Por pagar</button>
+          <button type="button" class="tl__chip" [class.is-active]="filter() === 'pagadas'" [attr.aria-pressed]="filter() === 'pagadas'" (click)="filter.set('pagadas')">Pagadas</button>
+        </div>
+        @if (!purchaseDraft()) { <button type="button" class="tl__btn tl__btn--small" (click)="newPurchase()">+ Nueva compra</button> }
+      </div>
+
+      @if (purchaseDraft(); as d) {
+        <form class="tl__card" (submit)="$event.preventDefault(); savePurchase()" novalidate>
+          <h3 class="tl__name">{{ d.id === null ? 'Nueva compra' : 'Editar compra' }}</h3>
+          <div class="tl__form">
+            <label class="tl__field">
+              <span>Proveedor</span>
+              <select class="tl__input" name="supplier" (change)="setSupplier($event)">
+                @for (s of suppliers(); track s.id) {
+                  @if (s.isActive || s.id === d.supplierId) { <option [value]="s.id" [selected]="d.supplierId === s.id">{{ s.name }}</option> }
+                }
+              </select>
+            </label>
+            <label class="tl__field">
+              <span>Fecha</span>
+              <input class="tl__input" type="date" name="date" [value]="d.date" (input)="setPurchaseText('date', $event)" />
+            </label>
+            <label class="tl__field">
+              <span>Factura o referencia <small class="tl__muted">(opcional)</small></span>
+              <input class="tl__input" type="text" name="reference" maxlength="60" autocomplete="off" [value]="d.reference" (input)="setPurchaseText('reference', $event)" />
+            </label>
+            <label class="tl__field">
+              <span>Estado</span>
+              <select class="tl__input" name="status" (change)="setStatus($event)">
+                @for (st of statuses; track st) { <option [value]="st" [selected]="d.status === st">{{ statusLabels[st] }}</option> }
+              </select>
+            </label>
+          </div>
+
+          <h4 class="tl__name cp__lines-title">Lo que se compró</h4>
+          @for (item of d.items; track $index) {
+            <div class="cp__line">
+              <label class="tl__field cp__line-desc">
+                <span>Descripción</span>
+                <input class="tl__input" type="text" [name]="'desc-' + $index" maxlength="160" autocomplete="off" [value]="item.description" (input)="setItem($index, 'description', $event)" />
+              </label>
+              <label class="tl__field">
+                <span>Cantidad</span>
+                <input class="tl__input" type="number" [name]="'qty-' + $index" min="0.01" step="any" inputmode="decimal" [value]="item.quantity || ''" (input)="setItem($index, 'quantity', $event)" />
+              </label>
+              <label class="tl__field">
+                <span>Costo c/u RD$</span>
+                <input class="tl__input" type="number" [name]="'cost-' + $index" min="0" step="0.01" inputmode="decimal" [value]="item.unitCost || ''" (input)="setItem($index, 'unitCost', $event)" />
+              </label>
+              <button type="button" class="tl__btn tl__btn--small tl__btn--ghost" [attr.aria-label]="'Quitar la línea ' + ($index + 1)" (click)="removeItem($index)">Quitar</button>
+            </div>
+          }
+          <div class="tl__actions"><button type="button" class="tl__btn tl__btn--small tl__btn--ghost" (click)="addItem()">+ Agregar línea</button></div>
+
+          <label class="tl__field tl__field--wide">
+            <span>Nota <small class="tl__muted">(opcional)</small></span>
+            <input class="tl__input" type="text" name="note" maxlength="300" autocomplete="off" [value]="d.note" (input)="setPurchaseText('note', $event)" />
+          </label>
+          <p class="tl__sub"><strong>Total: RD$ {{ draftTotal() | number:'1.2-2' }}</strong></p>
+
+          <div class="tl__actions">
+            <button type="button" class="tl__btn tl__btn--ghost" (click)="cancelPurchase()" [disabled]="isSaving()">Cancelar</button>
+            <button type="submit" class="tl__btn" [disabled]="isSaving()" [attr.aria-busy]="isSaving()">{{ isSaving() ? 'Guardando…' : 'Guardar' }}</button>
+          </div>
+        </form>
+      }
+
+      @if (visible().length === 0 && !purchaseDraft()) {
+        <p class="tl__empty">
+          @if (purchases().length === 0) { Todavía no hay compras. Agrega un proveedor y registra la primera con "+ Nueva compra". }
+          @else { No hay compras en este filtro. }
+        </p>
+      }
+
+      <ul class="tl__list">
+        @for (p of visible(); track p.id) {
+          <li class="tl__card" [class.is-off]="p.status === 'cancelada'">
+            <div class="tl__row">
+              <span class="tl__name">{{ supplierName(p.supplierId) }}@if (p.reference) { · {{ p.reference }} }</span>
+              <strong>RD$ {{ p.total | number:'1.2-2' }}</strong>
+            </div>
+            <p class="tl__sub">{{ p.date | date:'d MMM y' }} · {{ p.items.length }} {{ p.items.length === 1 ? 'línea' : 'líneas' }}@if (p.note) { · {{ p.note }} }</p>
+            <p class="tl__badges">
+              <span class="tl__badge" [class.tl__badge--ok]="p.status === 'recibida'" [class.tl__badge--bad]="p.status === 'cancelada'" [class.tl__badge--info]="p.status === 'pedida'">{{ statusLabels[p.status] }}</span>
+              @if (p.expenseId) { <span class="tl__badge tl__badge--ok">Pagada</span> }
+              @else if (p.status !== 'cancelada') { <span class="tl__badge tl__badge--hub">Por pagar</span> }
+            </p>
+            @if (payingId() === p.id) {
+              <div class="tl__actions" role="group" [attr.aria-label]="'Pagar la compra a ' + supplierName(p.supplierId)">
+                <label class="tl__field cp__pay-method">
+                  <span>Cómo se paga</span>
+                  <select class="tl__input" name="payMethod" (change)="setPayMethod($event)">
+                    @for (m of methods; track m) { <option [value]="m" [selected]="payMethod() === m">{{ methodLabels[m] }}</option> }
+                  </select>
+                </label>
+                <button type="button" class="tl__btn" [disabled]="isSaving()" (click)="confirmPay(p)">Confirmar pago de RD$ {{ p.total | number:'1.2-2' }}</button>
+                <button type="button" class="tl__btn tl__btn--ghost" (click)="payingId.set(null)">Cancelar</button>
+              </div>
+            } @else {
+              <div class="tl__actions">
+                <button type="button" class="tl__btn tl__btn--ghost" (click)="editPurchase(p)">Editar</button>
+                @if (canPay(p)) { <button type="button" class="tl__btn" (click)="startPay(p)">Pagar</button> }
+                @if (!p.expenseId) {
+                  <button type="button" class="tl__btn tl__btn--danger" [class.tl__btn--confirm]="confirmingDeleteId() === p.id" (click)="removePurchase(p)">
+                    {{ confirmingDeleteId() === p.id ? '¿Seguro? Toca otra vez' : 'Borrar' }}
+                  </button>
+                }
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <div class="tl__row">
+        <h3 class="tl__name">Proveedores</h3>
+        @if (!supplierDraft()) { <button type="button" class="tl__btn tl__btn--small" (click)="newSupplier()">+ Nuevo proveedor</button> }
+      </div>
+
+      @if (supplierDraft(); as d) {
+        <form class="tl__card" (submit)="$event.preventDefault(); saveSupplier()" novalidate>
+          <h3 class="tl__name">{{ d.id === null ? 'Nuevo proveedor' : 'Editar proveedor' }}</h3>
+          <div class="tl__form">
+            <label class="tl__field tl__field--wide">
+              <span>Nombre</span>
+              <input class="tl__input" type="text" name="name" maxlength="120" autocomplete="off" [value]="d.name" (input)="setSupplierText('name', $event)" />
+            </label>
+            <label class="tl__field">
+              <span>Teléfono <small class="tl__muted">(opcional)</small></span>
+              <input class="tl__input" type="tel" name="phone" maxlength="30" autocomplete="off" [value]="d.phone" (input)="setSupplierText('phone', $event)" />
+            </label>
+            <label class="tl__field">
+              <span>RNC <small class="tl__muted">(opcional)</small></span>
+              <input class="tl__input" type="text" name="rnc" maxlength="20" autocomplete="off" [value]="d.rnc" (input)="setSupplierText('rnc', $event)" />
+            </label>
+            <label class="tl__field tl__field--wide">
+              <span>Nota <small class="tl__muted">(opcional)</small></span>
+              <input class="tl__input" type="text" name="note" maxlength="300" autocomplete="off" [value]="d.note" (input)="setSupplierText('note', $event)" />
+            </label>
+            <label class="tl__field tl__field--check">
+              <input type="checkbox" name="isActive" [checked]="d.isActive" (change)="setSupplierActive($event)" />
+              Activo (sale al registrar compras)
+            </label>
+          </div>
+          <div class="tl__actions">
+            <button type="button" class="tl__btn tl__btn--ghost" (click)="cancelSupplier()" [disabled]="isSaving()">Cancelar</button>
+            <button type="submit" class="tl__btn" [disabled]="isSaving()" [attr.aria-busy]="isSaving()">{{ isSaving() ? 'Guardando…' : 'Guardar' }}</button>
+          </div>
+        </form>
+      }
+
+      @if (suppliers().length === 0 && !supplierDraft()) {
+        <p class="tl__empty">Todavía no hay proveedores. Crea el primero con "+ Nuevo proveedor".</p>
+      }
+
+      <ul class="tl__list">
+        @for (s of suppliers(); track s.id) {
+          <li class="tl__card" [class.is-off]="!s.isActive">
+            <div class="tl__row">
+              <span class="tl__name">{{ s.name }}</span>
+              @if (!s.isActive) { <span class="tl__badge tl__badge--bad">Apagado</span> }
+            </div>
+            <p class="tl__sub">
+              {{ purchaseCount(s) }} {{ purchaseCount(s) === 1 ? 'compra' : 'compras' }}
+              @if (s.phone) { · {{ s.phone }} }
+              @if (s.rnc) { · RNC {{ s.rnc }} }
+              @if (s.note) { · {{ s.note }} }
+            </p>
+            <div class="tl__actions">
+              <button type="button" class="tl__btn tl__btn--ghost" (click)="editSupplier(s)">Editar</button>
+              <button type="button" class="tl__btn tl__btn--danger" [class.tl__btn--confirm]="confirmingDeleteId() === s.id" (click)="removeSupplier(s)">
+                {{ confirmingDeleteId() === s.id ? '¿Seguro? Toca otra vez' : 'Borrar' }}
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>

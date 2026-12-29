@@ -58,6 +58,7 @@ describe('Admin', () => {
       'busqueda',
       'marca',
       'documentos',
+      'compras',
       'finanzas',
       'clientes',
       'usuarios',
