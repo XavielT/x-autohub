@@ -61,11 +61,12 @@ import {
   uniqueTitle,
 } from '../../../../shared/utils/document-sections';
 import { documentWhatsAppLink, overdueReminderLink } from '../../../../shared/utils/document-whatsapp';
+import { isOpenInvoice } from '../../../../shared/utils/document-overdue';
 import { customerKey, searchCustomers } from '../../../../shared/utils/document-customers';
 import { BusinessCustomerService } from '../../../../shared/services/business-customer.service';
 
 type View = 'list' | 'pick' | 'edit';
-type Filter = 'all' | DocumentKind | 'porFacturar' | 'vencidas';
+type Filter = 'all' | DocumentKind | 'porFacturar' | 'vencidas' | 'porCobrar' | 'pagadas';
 type TextKey = 'customerName' | 'customerPhone' | 'customerEmail' | 'customerRnc' | 'issueDate' | 'validUntil' | 'notes' | 'terms';
 type NumberKey = 'discountValue' | 'itbisRate';
 type ProfileKey = keyof BusinessProfile;
@@ -129,6 +130,7 @@ export class AdminDocumentos implements OnInit {
   readonly verdictLabels = VERDICT_LABELS;
   readonly paymentMethods = PAYMENT_METHODS;
   readonly paymentMethodLabels = PAYMENT_METHOD_LABELS;
+  readonly isOpenInvoice = isOpenInvoice;
   readonly lineKindLabels = LINE_KIND_LABELS;
   readonly lineKinds = Object.keys(LINE_KIND_LABELS) as LineKind[];
 
@@ -303,6 +305,8 @@ export class AdminDocumentos implements OnInit {
       if (f === 'all') return true;
       if (f === 'porFacturar') return this.isToInvoice(d);
       if (f === 'vencidas') return this.daysLate(d) > 0;
+      if (f === 'porCobrar') return isOpenInvoice(d);
+      if (f === 'pagadas') return d.kind === 'factura' && d.status === 'pagada';
       return d.kind === f;
     });
   });
@@ -326,6 +330,8 @@ export class AdminDocumentos implements OnInit {
       this.daysLate(doc),
     );
   }
+
+  readonly paidCount = computed(() => this.documents().filter((d) => d.kind === 'factura' && d.status === 'pagada').length);
 
   /** Cuántas cotizaciones aceptadas esperan su factura (el número del filtro "Por facturar"). */
   readonly toInvoiceCount = computed(() => this.documents().filter((d) => this.isToInvoice(d)).length);
@@ -377,7 +383,7 @@ export class AdminDocumentos implements OnInit {
     this.customerFilter.set(params.get('filtrar'));
     // `?vista=vencidas` o `?vista=porFacturar` (los enlaces de "Dinero pendiente"): abre la lista ya filtrada. Otro valor se ignora.
     const wantedView = params.get('vista');
-    if (wantedView === 'vencidas' || wantedView === 'porFacturar') this.filter.set(wantedView);
+    if (wantedView === 'vencidas' || wantedView === 'porFacturar' || wantedView === 'porCobrar') this.filter.set(wantedView);
     this.pendingOpenId.set(params.get('abrir'));
     this.reload();
     this.reloadCustomers();
@@ -1217,6 +1223,46 @@ export class AdminDocumentos implements OnInit {
         : '';
     if (this.saved()) this.save(message + note);
     else this.toast.show(message + note + ' Guarda la factura para que quede registrado.');
+  }
+
+  // --- Cobro rápido desde la lista ---
+  /** Cómo cobró cada factura de la lista (por defecto, transferencia). */
+  readonly quickMethod = signal<Record<string, PaymentMethod>>({});
+  readonly confirmingPayId = signal<string | null>(null);
+  readonly payingId = signal<string | null>(null);
+
+  quickMethodFor(doc: BusinessDocument): PaymentMethod {
+    return this.quickMethod()[doc.id] ?? 'transferencia';
+  }
+
+  setQuickMethod(doc: BusinessDocument, event: Event): void {
+    const method = value(event) as PaymentMethod;
+    this.quickMethod.update((m) => ({ ...m, [doc.id]: method }));
+    this.confirmingPayId.set(null);
+  }
+
+  /** El primer toque pide confirmar; el segundo registra un abono por todo el saldo, de hoy: la factura pasa a Pagada. */
+  quickPay(doc: BusinessDocument): void {
+    if (this.payingId() !== null || !isOpenInvoice(doc)) return;
+    if (this.confirmingPayId() !== doc.id) {
+      this.confirmingPayId.set(doc.id);
+      return;
+    }
+    this.payingId.set(doc.id);
+    const payment = { id: newPaymentId(), date: todayIso(), amount: this.owedOf(doc), method: this.quickMethodFor(doc), note: '' };
+    this.docs.addPayment(doc, payment).subscribe({
+      next: (saved) => {
+        this.payingId.set(null);
+        this.confirmingPayId.set(null);
+        this.documents.update((list) => list.map((d) => (d.id === saved.id ? saved : d)));
+        this.toast.show(`${saved.code} quedó pagada.`);
+      },
+      error: (error: Error) => {
+        this.payingId.set(null);
+        this.confirmingPayId.set(null);
+        this.toast.show(error.message, 'error');
+      },
+    });
   }
 
   /** Lo que falta por cobrar de una factura de la lista. */

@@ -22,6 +22,7 @@
       }
     </div>
     <div class="tl__actions fin__export">
+      <a class="tl__btn" routerLink="/admin/documentos" [queryParams]="{ vista: 'porCobrar' }">Facturas y cotizaciones</a>
       <button type="button" class="tl__btn tl__btn--ghost" (click)="exportCsv()">Descargar Excel (CSV)</button>
       <button type="button" class="tl__btn tl__btn--ghost" (click)="exportPdf()">Descargar PDF</button>
     </div>
@@ -86,6 +87,69 @@
         }
       </div>
     }
+
+    <!-- Por cobrar: es lo que falta hoy, sin importar el período. -->
+    <section class="fin__section" aria-labelledby="fin-receivable">
+      <div class="tl__row">
+        <h3 class="tl__name" id="fin-receivable">Por cobrar</h3>
+        <a class="tl__link" routerLink="/admin/documentos" [queryParams]="{ vista: 'porCobrar' }">Ver facturas y cotizaciones</a>
+      </div>
+      <p class="tl__sub">
+        <strong>RD$ {{ receivable() | number:'1.2-2' }}</strong> en {{ open().length }} {{ open().length === 1 ? 'factura' : 'facturas' }}.
+        @if (overdueTotal() > 0) { <span class="fin__late">RD$ {{ overdueTotal() | number:'1.2-2' }} ya vencido.</span> }
+      </p>
+
+      @if (open().length === 0) {
+        <p class="tl__empty">No hay facturas con saldo pendiente. Todo está cobrado.</p>
+      } @else {
+        <ul class="fin__aging" aria-label="Por cobrar según su antigüedad">
+          @for (b of aging(); track b.id) {
+            <li class="tl__card fin__aging-item" [class.is-bad]="b.id !== 'al_dia' && b.count > 0">
+              <span class="fin__kpi-label">{{ b.label }}</span>
+              <strong>RD$ {{ b.total | number:'1.2-2' }}</strong>
+              <span class="tl__muted">{{ b.count }} {{ b.count === 1 ? 'factura' : 'facturas' }}</span>
+            </li>
+          }
+        </ul>
+
+        <ul class="tl__list">
+          @for (d of open(); track d.id) {
+            <li class="tl__card">
+              <div class="tl__row">
+                <span class="tl__name">{{ d.code }} · {{ d.customerName || 'Sin nombre' }}</span>
+                <strong>RD$ {{ balance(d) | number:'1.2-2' }}</strong>
+              </div>
+              <p class="tl__sub">
+                Total RD$ {{ d.total | number:'1.2-2' }}
+                @if (d.paid > 0) { · ya pagó RD$ {{ d.paid | number:'1.2-2' }} }
+                @if (daysLate(d) > 0) {
+                  · <span class="fin__late">{{ daysLate(d) }} {{ daysLate(d) === 1 ? 'día' : 'días' }} de atraso</span>
+                } @else if (d.validUntil) {
+                  · vence el {{ d.validUntil | date:'d MMM y' }}
+                }
+              </p>
+              <div class="tl__actions fin__settle">
+                <label class="fin__method">
+                  <span class="tl__muted">Cobrada con</span>
+                  <select class="tl__input" [attr.aria-label]="'Método de pago de ' + d.code" (change)="setSettleMethod(d, $event)">
+                    @for (m of methods; track m) { <option [value]="m" [selected]="methodFor(d) === m">{{ methodLabels[m] }}</option> }
+                  </select>
+                </label>
+                @if (reminderLink(d); as link) {
+                  <a class="tl__btn tl__btn--ghost" [href]="link" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Recordar el cobro de ' + d.code + ' por WhatsApp'">Recordar por WhatsApp</a>
+                } @else if (daysLate(d) > 0) {
+                  <span class="tl__muted">Sin teléfono para recordarle</span>
+                }
+                <button type="button" class="tl__btn" [class.tl__btn--confirm]="confirmingSettleId() === d.id"
+                        [disabled]="settlingId() !== null" [attr.aria-busy]="settlingId() === d.id" (click)="settle(d)">
+                  {{ settlingId() === d.id ? 'Guardando…' : confirmingSettleId() === d.id ? '¿Cobrado todo? Toca otra vez' : 'Marcar pagada' }}
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
 
     <section class="fin__section" aria-labelledby="fin-trend">
       <div class="tl__row">
@@ -162,69 +226,6 @@
         </div>
       </section>
     }
-
-    <!-- Por cobrar: es lo que falta hoy, sin importar el período. -->
-    <section class="fin__section" aria-labelledby="fin-receivable">
-      <div class="tl__row">
-        <h3 class="tl__name" id="fin-receivable">Por cobrar</h3>
-        <a class="tl__link" routerLink="/admin/documentos">Ver documentos</a>
-      </div>
-      <p class="tl__sub">
-        <strong>RD$ {{ receivable() | number:'1.2-2' }}</strong> en {{ open().length }} {{ open().length === 1 ? 'factura' : 'facturas' }}.
-        @if (overdueTotal() > 0) { <span class="fin__late">RD$ {{ overdueTotal() | number:'1.2-2' }} ya vencido.</span> }
-      </p>
-
-      @if (open().length === 0) {
-        <p class="tl__empty">No hay facturas con saldo pendiente. Todo está cobrado.</p>
-      } @else {
-        <ul class="fin__aging" aria-label="Por cobrar según su antigüedad">
-          @for (b of aging(); track b.id) {
-            <li class="tl__card fin__aging-item" [class.is-bad]="b.id !== 'al_dia' && b.count > 0">
-              <span class="fin__kpi-label">{{ b.label }}</span>
-              <strong>RD$ {{ b.total | number:'1.2-2' }}</strong>
-              <span class="tl__muted">{{ b.count }} {{ b.count === 1 ? 'factura' : 'facturas' }}</span>
-            </li>
-          }
-        </ul>
-
-        <ul class="tl__list">
-          @for (d of open(); track d.id) {
-            <li class="tl__card">
-              <div class="tl__row">
-                <span class="tl__name">{{ d.code }} · {{ d.customerName || 'Sin nombre' }}</span>
-                <strong>RD$ {{ balance(d) | number:'1.2-2' }}</strong>
-              </div>
-              <p class="tl__sub">
-                Total RD$ {{ d.total | number:'1.2-2' }}
-                @if (d.paid > 0) { · ya pagó RD$ {{ d.paid | number:'1.2-2' }} }
-                @if (daysLate(d) > 0) {
-                  · <span class="fin__late">{{ daysLate(d) }} {{ daysLate(d) === 1 ? 'día' : 'días' }} de atraso</span>
-                } @else if (d.validUntil) {
-                  · vence el {{ d.validUntil | date:'d MMM y' }}
-                }
-              </p>
-              <div class="tl__actions fin__settle">
-                <label class="fin__method">
-                  <span class="tl__muted">Cobrada con</span>
-                  <select class="tl__input" [attr.aria-label]="'Método de pago de ' + d.code" (change)="setSettleMethod(d, $event)">
-                    @for (m of methods; track m) { <option [value]="m" [selected]="methodFor(d) === m">{{ methodLabels[m] }}</option> }
-                  </select>
-                </label>
-                @if (reminderLink(d); as link) {
-                  <a class="tl__btn tl__btn--ghost" [href]="link" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Recordar el cobro de ' + d.code + ' por WhatsApp'">Recordar por WhatsApp</a>
-                } @else if (daysLate(d) > 0) {
-                  <span class="tl__muted">Sin teléfono para recordarle</span>
-                }
-                <button type="button" class="tl__btn" [class.tl__btn--confirm]="confirmingSettleId() === d.id"
-                        [disabled]="settlingId() !== null" [attr.aria-busy]="settlingId() === d.id" (click)="settle(d)">
-                  {{ settlingId() === d.id ? 'Guardando…' : confirmingSettleId() === d.id ? '¿Cobrado todo? Toca otra vez' : 'Marcar pagada' }}
-                </button>
-              </div>
-            </li>
-          }
-        </ul>
-      }
-    </section>
 
     <app-fixed-expenses [expenses]="expenses()" (generated)="reloadExpenses()" />
 

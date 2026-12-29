@@ -6,7 +6,7 @@
           <h2 class="tl__title">Cotizaciones y facturas</h2>
           <p class="tl__lead">Elige una plantilla según el trabajo, llena los datos y entrega el documento listo, con el logo de X AutoHub.</p>
           @if (receivable(); as r) {
-            @if (r.count > 0) { <p class="dc__receivable"><app-icon name="receipt" [size]="16" /> Por cobrar: <strong>RD$ {{ r.total | number: '1.2-2' }}</strong> en {{ r.count }} {{ r.count === 1 ? 'factura' : 'facturas' }}</p> }
+            @if (r.count > 0) { <p class="dc__receivable"><app-icon name="receipt" [size]="16" /> Por cobrar: <strong>RD$ {{ r.total | number: '1.2-2' }}</strong> en {{ r.count }} {{ r.count === 1 ? 'factura' : 'facturas' }} <button type="button" class="tl__btn tl__btn--small" (click)="setFilter('porCobrar')">Ver y cobrar</button></p> }
           }
           @if (overdue(); as o) {
             @if (o.count > 0) {
@@ -86,6 +86,8 @@
         <button type="button" class="tl__chip" [class.is-active]="filter() === 'all'" (click)="setFilter('all')"><app-icon name="layers" [size]="16" /> Todos</button>
         <button type="button" class="tl__chip" [class.is-active]="filter() === 'cotizacion'" (click)="setFilter('cotizacion')"><app-icon name="clipboard" [size]="16" /> Cotizaciones</button>
         <button type="button" class="tl__chip" [class.is-active]="filter() === 'factura'" (click)="setFilter('factura')"><app-icon name="receipt" [size]="16" /> Facturas</button>
+        <button type="button" class="tl__chip" [class.is-active]="filter() === 'porCobrar'" (click)="setFilter('porCobrar')"><app-icon name="wallet" [size]="16" /> Por cobrar ({{ receivable().count }})</button>
+        <button type="button" class="tl__chip" [class.is-active]="filter() === 'pagadas'" (click)="setFilter('pagadas')"><app-icon name="check" [size]="16" /> Pagadas ({{ paidCount() }})</button>
         @if (overdue().count > 0 || filter() === 'vencidas') {
           <button type="button" class="tl__chip" [class.is-active]="filter() === 'vencidas'" (click)="setFilter('vencidas')"><app-icon name="clock" [size]="16" /> Vencidas ({{ overdue().count }})</button>
         }
@@ -142,6 +144,18 @@
                   } @else {
                     <button type="button" class="tl__btn tl__btn--small" [class.tl__btn--ghost]="doc.status !== 'aceptada'" (click)="toInvoice(doc)"><app-icon name="receipt" [size]="16" /> Crear factura</button>
                   }
+                }
+                @if (isOpenInvoice(doc)) {
+                  <label>
+                    <span class="tl__muted">Cobrada con</span>
+                    <select class="tl__input" [attr.aria-label]="'Método de pago de ' + doc.code" (change)="setQuickMethod(doc, $event)">
+                      @for (m of paymentMethods; track m) { <option [value]="m" [selected]="quickMethodFor(doc) === m">{{ paymentMethodLabels[m] }}</option> }
+                    </select>
+                  </label>
+                  <button type="button" class="tl__btn tl__btn--small" [class.tl__btn--confirm]="confirmingPayId() === doc.id"
+                          [disabled]="payingId() !== null" [attr.aria-busy]="payingId() === doc.id" (click)="quickPay(doc)">
+                    <app-icon name="check" [size]="16" /> {{ payingId() === doc.id ? 'Guardando…' : confirmingPayId() === doc.id ? '¿Cobrado todo? Toca otra vez' : 'Marcar pagada' }}
+                  </button>
                 }
                 @if (daysLate(doc) > 0 && reminderLink(doc); as wa) {
                   <a class="tl__btn tl__btn--small" [href]="wa" target="_blank" rel="noopener"><app-icon name="message" [size]="16" /> Recordar cobro</a>

@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { draftFromTemplate } from '../../../../shared/utils/document-templates';
+import { addDaysIso, todayIso } from '../../../../shared/utils/document-totals';
 
 describe('AdminDocumentos (/admin/documentos)', () => {
   const toast = { show: vi.fn() };
@@ -26,6 +27,60 @@ describe('AdminDocumentos (/admin/documentos)', () => {
     fixture.detectChanges();
     return { fixture, c: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
   }
+
+  describe('cobrar desde la lista', () => {
+    const today = todayIso();
+    async function factura(name: string, status: 'borrador' | 'emitida' = 'emitida') {
+      const d = draftFromTemplate('mecanica', 'factura', today);
+      d.customerName = name;
+      d.items[0].description = 'Cambio de pastillas';
+      d.items[0].unitPrice = 3000;
+      d.status = status;
+      d.validUntil = addDaysIso(today, 5);
+      return firstValueFrom(TestBed.inject(BusinessDocumentService).save(d));
+    }
+
+    it('el filtro "Por cobrar" muestra solo las facturas emitidas con saldo, y el aviso dice cuánto deben', async () => {
+      await factura('Ana');
+      await factura('Borrador', 'borrador');
+      const { fixture, c, el } = await montar();
+
+      expect(c.receivable()).toEqual({ count: 1, total: 3000 });
+      expect(el.textContent).toContain('Ver y cobrar');
+      c.setFilter('porCobrar');
+      fixture.detectChanges();
+      expect(c.visible().map((d) => d.customerName)).toEqual(['Ana']);
+      expect(el.textContent).toContain('Marcar pagada');
+    });
+
+    it('Marcar pagada pide confirmar y al segundo toque registra el abono: la factura pasa a Pagada', async () => {
+      const doc = await factura('Ana');
+      const { c } = await montar();
+
+      c.setQuickMethod(doc, input('efectivo'));
+      c.quickPay(doc);
+      expect(c.confirmingPayId()).toBe(doc.id);
+      expect(c.receivable().count).toBe(1);
+
+      c.quickPay(doc);
+      await vi.waitFor(() => expect(c.receivable().count).toBe(0));
+
+      const saved = c.documents()[0];
+      expect(saved).toMatchObject({ status: 'pagada', paid: 3000 });
+      expect(saved.payments[0]).toMatchObject({ amount: 3000, date: today, method: 'efectivo' });
+      expect(c.paidCount()).toBe(1);
+      c.setFilter('pagadas');
+      expect(c.visible()).toHaveLength(1);
+    });
+
+    it('una factura en borrador no se puede cobrar desde la lista', async () => {
+      const doc = await factura('Ana', 'borrador');
+      const { c } = await montar();
+
+      c.quickPay(doc);
+      expect(c.confirmingPayId()).toBeNull();
+    });
+  });
 
   it('arranca con la lista vacía y ofrece crear el primero', async () => {
     const { el } = await montar();
@@ -815,6 +870,10 @@ describe('AdminDocumentos (/admin/documentos)', () => {
 
     it('?vista=porFacturar abre la lista de cotizaciones por facturar', async () => {
       expect((await montarConParams({ vista: 'porFacturar' })).c.filter()).toBe('porFacturar');
+    });
+
+    it('?vista=porCobrar abre la lista de lo que los clientes deben', async () => {
+      expect((await montarConParams({ vista: 'porCobrar' })).c.filter()).toBe('porCobrar');
     });
 
     it('un ?vista= desconocido se ignora', async () => {

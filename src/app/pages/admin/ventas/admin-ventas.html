@@ -10,6 +10,8 @@
   } @else if (isLoading()) {
     <app-skeleton />
   } @else {
+    <p class="tl__sub">¿Buscas las facturas o cotizaciones de tus clientes del taller? <a class="tl__link" routerLink="/admin/documentos" [queryParams]="{ vista: 'porCobrar' }">Ver lo que te deben</a> · <a class="tl__link" routerLink="/admin/documentos">Todas las facturas y cotizaciones</a> · <a class="tl__link" routerLink="/admin/finanzas">Finanzas</a></p>
+
     <div class="tl__chips" role="group" aria-label="Período">
       @for (p of periods; track p) {
         <button type="button" class="tl__chip" [class.is-active]="period() === p" [attr.aria-pressed]="period() === p" (click)="period.set(p)">{{ periodLabels[p] }}</button>

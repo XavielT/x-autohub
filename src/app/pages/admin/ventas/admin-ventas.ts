@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { AdminService } from '../../../../shared/services/admin.service';
 import { SiteSettingsService } from '../../../../shared/services/site-settings.service';
@@ -18,7 +19,7 @@ import { UnpaidOrder, awaitingPayment, lastCosts, marginEstimate, salesSummary, 
  */
 @Component({
   selector: 'app-admin-ventas',
-  imports: [DecimalPipe, Skeleton],
+  imports: [DecimalPipe, RouterLink, Skeleton],
   templateUrl: './admin-ventas.html',
   styleUrl: './admin-ventas.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
