@@ -1,6 +1,6 @@
 import { BusinessDocument, DocumentPayment } from '../models/business-document.model';
 import { BusinessExpense } from '../models/business-expense.model';
-import { agingBuckets, inRange, openInvoices, percentChange, periodRange, previousRange, summarize } from './finance-summary';
+import { addMonths, agingBuckets, inRange, monthlyTrend, quotesToInvoice, openInvoices, percentChange, periodRange, previousRange, summarize } from './finance-summary';
 
 const pay = (date: string, amount: number, method: DocumentPayment['method'] = 'efectivo'): DocumentPayment => ({
   id: `${date}-${amount}`,
@@ -171,5 +171,53 @@ describe('finanzas: cuentas por cobrar', () => {
 
   it('lista solo las que tienen saldo, las más atrasadas primero', () => {
     expect(openInvoices(set, today).map((d) => d.id)).toEqual(['d', 'c', 'b', 'a']);
+  });
+});
+
+describe('finanzas: tendencia mensual', () => {
+  it('suma meses hacia adelante y hacia atrás, cruzando el año', () => {
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+    expect(addMonths('2026-01', -1)).toBe('2025-12');
+    expect(addMonths('2026-03', -14)).toBe('2025-01');
+    expect(addMonths('2026-12', 0)).toBe('2026-12');
+  });
+
+  it('trae los últimos N meses con el actual al final, y los meses vacíos en cero', () => {
+    const d = doc({ payments: [pay('2026-11-05', 400), pay('2026-09-10', 100)] });
+    const trend = monthlyTrend([d], [expense('2026-11-20', 150), expense('2026-12-02', 20)], '2026-12-15', 4);
+
+    expect(trend.map((t) => t.month)).toEqual(['2026-09', '2026-10', '2026-11', '2026-12']);
+    expect(trend.map((t) => t.label)).toEqual(['sep 26', 'oct 26', 'nov 26', 'dic 26']);
+    expect(trend.map((t) => [t.collected, t.expenses, t.net])).toEqual([
+      [100, 0, 100],
+      [0, 0, 0],
+      [400, 150, 250],
+      [0, 20, -20],
+    ]);
+  });
+
+  it('cruza el cambio de año', () => {
+    expect(monthlyTrend([], [], '2027-02-10', 4).map((t) => t.label)).toEqual(['nov 26', 'dic 26', 'ene 27', 'feb 27']);
+  });
+});
+
+describe('finanzas: cotizaciones por facturar', () => {
+  const quote = (id: string, over: Partial<BusinessDocument> = {}) =>
+    doc({ id, kind: 'cotizacion', status: 'aceptada', code: `COT-${id}`, number: Number(id.replace(/\D/g, '')) || 1, ...over });
+
+  it('lista las aceptadas sin factura, las más viejas primero', () => {
+    const list = quotesToInvoice([
+      quote('c2', { issueDate: '2026-11-20' }),
+      quote('c1', { issueDate: '2026-11-02' }),
+      quote('c3', { status: 'enviada' }),
+      quote('c4', { status: 'rechazada' }),
+    ]);
+    expect(list.map((d) => d.id)).toEqual(['c1', 'c2']);
+  });
+
+  it('una cotización que ya tiene factura sale de la lista, pero si la factura se anuló vuelve', () => {
+    const q = quote('c1');
+    expect(quotesToInvoice([q, doc({ id: 'f1', sourceId: 'c1' })])).toEqual([]);
+    expect(quotesToInvoice([q, doc({ id: 'f1', sourceId: 'c1', status: 'anulada' })]).map((d) => d.id)).toEqual(['c1']);
   });
 });

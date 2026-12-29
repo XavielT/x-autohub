@@ -87,7 +87,61 @@
       </div>
     }
 
+    <section class="fin__section" aria-labelledby="fin-trend">
+      <div class="tl__row">
+        <h3 class="tl__name" id="fin-trend">Tendencia mensual</h3>
+        <div class="tl__chips fin__trend-chips" role="group" aria-label="Meses a mostrar">
+          <button type="button" class="tl__chip" [class.is-active]="trendMonths() === 6" [attr.aria-pressed]="trendMonths() === 6" (click)="trendMonths.set(6)">6 meses</button>
+          <button type="button" class="tl__chip" [class.is-active]="trendMonths() === 12" [attr.aria-pressed]="trendMonths() === 12" (click)="trendMonths.set(12)">12 meses</button>
+        </div>
+      </div>
+      <div class="tl__card">
+        <ul class="fin__chart" aria-label="Cobrado y gastos por mes">
+          @for (t of trend(); track t.month) {
+            <li class="fin__month" role="img"
+                [attr.aria-label]="t.label + ': cobrado RD$ ' + (t.collected | number:'1.2-2') + ', gastos RD$ ' + (t.expenses | number:'1.2-2') + ', ' + (t.net < 0 ? 'pérdida' : 'utilidad') + ' RD$ ' + (t.net | number:'1.2-2')">
+              <span class="fin__bars" aria-hidden="true">
+                <span class="fin__bar-col fin__bar-col--in" [style.height.%]="barHeight(t.collected)"></span>
+                <span class="fin__bar-col fin__bar-col--out" [style.height.%]="barHeight(t.expenses)"></span>
+              </span>
+              <span class="fin__month-label" aria-hidden="true">{{ t.label }}</span>
+              <span class="fin__month-net" aria-hidden="true" [class.is-loss]="t.net < 0">{{ t.net | number:'1.0-0' }}</span>
+            </li>
+          }
+        </ul>
+        <p class="fin__legend tl__muted">
+          <span class="fin__swatch fin__swatch--in" aria-hidden="true"></span> Cobrado
+          <span class="fin__swatch fin__swatch--out" aria-hidden="true"></span> Gastos
+          · Debajo de cada mes, la utilidad en RD$.
+        </p>
+      </div>
+    </section>
+
     <app-finance-targets [documents]="documents()" [expenses]="expenses()" />
+
+    @if (toBill().length > 0) {
+      <section class="fin__section" aria-labelledby="fin-tobill">
+        <div class="tl__row">
+          <h3 class="tl__name" id="fin-tobill">Por facturar</h3>
+          <a class="tl__link" routerLink="/admin/documentos">Ir a Documentos</a>
+        </div>
+        <p class="tl__sub">
+          <strong>RD$ {{ toBillTotal() | number:'1.2-2' }}</strong> en {{ toBill().length }}
+          {{ toBill().length === 1 ? 'cotización aceptada' : 'cotizaciones aceptadas' }} que todavía no tienen factura.
+        </p>
+        <ul class="tl__list">
+          @for (q of toBill(); track q.id) {
+            <li class="tl__card">
+              <div class="tl__row">
+                <span class="tl__name">{{ q.code }} · {{ q.customerName || 'Sin nombre' }}</span>
+                <strong>RD$ {{ q.total | number:'1.2-2' }}</strong>
+              </div>
+              <p class="tl__sub">Cotizada el {{ q.issueDate | date:'d MMM y' }}. Ábrela en Documentos y pásala a factura.</p>
+            </li>
+          }
+        </ul>
+      </section>
+    }
 
     <!-- Por cobrar: es lo que falta hoy, sin importar el período. -->
     <section class="fin__section" aria-labelledby="fin-receivable">
@@ -136,6 +190,11 @@
                     @for (m of methods; track m) { <option [value]="m" [selected]="methodFor(d) === m">{{ methodLabels[m] }}</option> }
                   </select>
                 </label>
+                @if (reminderLink(d); as link) {
+                  <a class="tl__btn tl__btn--ghost" [href]="link" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Recordar el cobro de ' + d.code + ' por WhatsApp'">Recordar por WhatsApp</a>
+                } @else if (daysLate(d) > 0) {
+                  <span class="tl__muted">Sin teléfono para recordarle</span>
+                }
                 <button type="button" class="tl__btn" [class.tl__btn--confirm]="confirmingSettleId() === d.id"
                         [disabled]="settlingId() !== null" [attr.aria-busy]="settlingId() === d.id" (click)="settle(d)">
                   {{ settlingId() === d.id ? 'Guardando…' : confirmingSettleId() === d.id ? '¿Cobrado todo? Toca otra vez' : 'Marcar pagada' }}

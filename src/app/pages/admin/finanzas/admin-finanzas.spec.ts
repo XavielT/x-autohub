@@ -270,6 +270,118 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
     expect(c.summary().expensesByCategory).toEqual([{ category: 'alquiler', amount: 25000 }]);
   });
 
+  describe('recordatorio por WhatsApp', () => {
+    async function withPhone(name: string, dueIn: number, phone: string) {
+      const documents = TestBed.inject(BusinessDocumentService);
+      const d = draftFromTemplate('mecanica', 'factura', today);
+      d.customerName = name;
+      d.customerPhone = phone;
+      d.items[0].description = 'Cambio de pastillas';
+      d.items[0].unitPrice = 1500;
+      d.status = 'emitida';
+      d.validUntil = addDaysIso(today, dueIn);
+      return firstValueFrom(documents.save(d));
+    }
+
+    it('una factura vencida con teléfono trae el enlace con el mensaje listo', async () => {
+      const doc = await withPhone('Ana Lora', -10, '809 555 0134');
+      const { c, el } = await montar();
+
+      const link = c.reminderLink(doc);
+      expect(link).toContain('https://wa.me/18095550134');
+      expect(decodeURIComponent(link)).toContain('Hola Ana');
+      expect(decodeURIComponent(link)).toContain(doc.code);
+      expect(decodeURIComponent(link)).toContain('hace 10 días');
+      expect(el.textContent).toContain('Recordar por WhatsApp');
+    });
+
+    it('una factura que todavía no vence no lleva recordatorio', async () => {
+      const doc = await withPhone('Ana Lora', 5, '809 555 0134');
+      const { c, el } = await montar();
+
+      expect(c.reminderLink(doc)).toBe('');
+      expect(el.textContent).not.toContain('Recordar por WhatsApp');
+    });
+
+    it('vencida pero sin teléfono: no hay enlace y la pantalla lo dice', async () => {
+      const doc = await withPhone('Sin Número', -3, '');
+      const { c, el } = await montar();
+
+      expect(c.reminderLink(doc)).toBe('');
+      expect(el.textContent).toContain('Sin teléfono para recordarle');
+    });
+  });
+
+  describe('tendencia mensual', () => {
+    it('muestra seis meses, el actual al final, y se puede pasar a doce', async () => {
+      await firstValueFrom(
+        TestBed.inject(BusinessExpenseService).save({ id: null, date: today, amount: 500, category: 'otros', vendor: '', method: 'efectivo', note: '' }),
+      );
+      const { c, el, fixture } = await montar();
+
+      expect(c.trend()).toHaveLength(6);
+      expect(c.trend().at(-1)).toMatchObject({ month: today.slice(0, 7), expenses: 500, net: -500 });
+      expect(el.querySelectorAll('.fin__month')).toHaveLength(6);
+
+      c.trendMonths.set(12);
+      fixture.detectChanges();
+      expect(el.querySelectorAll('.fin__month')).toHaveLength(12);
+    });
+
+    it('cada mes dice sus cifras con palabras para quien no ve la gráfica', async () => {
+      const { el } = await montar();
+      expect(el.querySelector('.fin__month')!.getAttribute('aria-label')).toMatch(/^[a-z]{3} \d{2}: cobrado RD\$ 0\.00, gastos RD\$ 0\.00, utilidad RD\$ 0\.00$/);
+    });
+
+    it('la barra más alta es 100 % y las demás son proporcionales; un monto pequeño igual se ve', async () => {
+      const expenses = TestBed.inject(BusinessExpenseService);
+      await firstValueFrom(expenses.save({ id: null, date: today, amount: 1000, category: 'otros', vendor: '', method: 'efectivo', note: '' }));
+      const { c } = await montar();
+
+      expect(c.barHeight(1000)).toBe(100);
+      expect(c.barHeight(500)).toBe(50);
+      expect(c.barHeight(1)).toBe(3);
+      expect(c.barHeight(0)).toBe(0);
+    });
+  });
+
+  describe('por facturar', () => {
+    async function quote(name: string) {
+      const documents = TestBed.inject(BusinessDocumentService);
+      const d = draftFromTemplate('mecanica', 'cotizacion', today);
+      d.customerName = name;
+      d.items[0].description = 'Cambio de pastillas';
+      d.items[0].quantity = 2;
+      d.items[0].unitPrice = 1500;
+      d.status = 'aceptada';
+      return firstValueFrom(documents.save(d));
+    }
+
+    it('sin cotizaciones aceptadas no sale la sección', async () => {
+      const { el } = await montar();
+      expect(el.textContent).not.toContain('Por facturar');
+    });
+
+    it('lista las aceptadas sin factura con lo que suman', async () => {
+      await quote('Luis');
+      await quote('Marta');
+      const { c, el } = await montar();
+
+      expect(c.toBill()).toHaveLength(2);
+      expect(c.toBillTotal()).toBe(6000);
+      expect(el.textContent).toContain('2 cotizaciones aceptadas');
+    });
+
+    it('una cotización ya facturada sale de la lista', async () => {
+      const q = await quote('Luis');
+      const documents = TestBed.inject(BusinessDocumentService);
+      await firstValueFrom(documents.save(documents.duplicate(q, 'factura')));
+      const { c } = await montar();
+
+      expect(c.toBill()).toEqual([]);
+    });
+  });
+
   it('cambiar de período recalcula el resumen', async () => {
     const { c } = await montar();
     const mes = c.range();

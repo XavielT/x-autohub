@@ -22,6 +22,7 @@ import { round2, todayIso } from '../../../../shared/utils/document-totals';
 import { overdueDays } from '../../../../shared/utils/document-overdue';
 import { validateExpenseDraft } from '../../../../shared/utils/expense-rules';
 import { buildFinancePdf, financeCsv, movements } from '../../../../shared/utils/finance-export';
+import { overdueReminderLink } from '../../../../shared/utils/document-whatsapp';
 import {
   PERIODS,
   PERIOD_LABELS,
@@ -29,10 +30,12 @@ import {
   agingBuckets,
   balanceOf,
   inRange,
+  monthlyTrend,
   openInvoices,
   percentChange,
   periodRange,
   previousRange,
+  quotesToInvoice,
   summarize,
 } from '../../../../shared/utils/finance-summary';
 
@@ -114,6 +117,27 @@ export class AdminFinanzas implements OnInit {
     };
   });
 
+  // --- Tendencia ---
+  /** Cuántos meses mira la gráfica. */
+  readonly trendMonths = signal<6 | 12>(6);
+  readonly trend = computed(() => monthlyTrend(this.documents(), this.expenses(), this.today, this.trendMonths()));
+  /** La barra más alta marca la escala: así cada barra es una parte de ese máximo. */
+  readonly trendMax = computed(() => Math.max(1, ...this.trend().flatMap((t) => [t.collected, t.expenses])));
+
+  /** El alto de una barra en por ciento de la gráfica (un monto distinto de cero siempre se ve, aunque sea poco). */
+  barHeight(amount: number): number {
+    return amount <= 0 ? 0 : Math.max(3, Math.round((amount / this.trendMax()) * 100));
+  }
+
+  // --- Por facturar ---
+  /** Cotizaciones aceptadas que todavía no tienen factura: dinero por facturar. */
+  readonly toBill = computed(() => quotesToInvoice(this.documents()));
+  readonly toBillTotal = computed(() => round2(this.toBill().reduce((sum, d) => sum + d.total, 0)));
+
+  // --- Recordatorio de cobro ---
+  /** El nombre del negocio que firma el recordatorio (de `business_profile`); sin él, "X AutoHub". */
+  private readonly businessName = signal('');
+
   /** Lo que falta por cobrar **hoy** (no depende del período). */
   readonly open = computed(() => openInvoices(this.documents(), this.today));
   readonly receivable = computed(() => round2(this.open().reduce((sum, d) => sum + balanceOf(d), 0)));
@@ -145,6 +169,8 @@ export class AdminFinanzas implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    // El nombre del negocio es un extra del recordatorio: si no llega, se firma "X AutoHub".
+    this.settings.getBusinessProfile().subscribe({ next: (p) => this.businessName.set(p.legalName), error: () => undefined });
   }
 
   private load(): void {
@@ -242,6 +268,17 @@ export class AdminFinanzas implements OnInit {
 
   daysLate(doc: BusinessDocument): number {
     return overdueDays(doc, this.today);
+  }
+
+  /** El enlace de WhatsApp con el recordatorio de una factura **vencida**; vacío si no lo está o no tiene teléfono. */
+  reminderLink(doc: BusinessDocument): string {
+    const days = this.daysLate(doc);
+    if (days <= 0) return '';
+    return overdueReminderLink(
+      { kind: doc.kind, code: doc.code, customerName: doc.customerName, customerPhone: doc.customerPhone, total: doc.total, validUntil: doc.validUntil, balance: balanceOf(doc) },
+      this.businessName() || 'X AutoHub',
+      days,
+    );
   }
 
   methodFor(doc: BusinessDocument): PaymentMethod {

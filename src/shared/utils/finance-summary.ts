@@ -159,6 +159,56 @@ export function summarize(
   };
 }
 
+export interface MonthTrend {
+  /** `YYYY-MM`. */
+  month: string;
+  /** "dic 26". */
+  label: string;
+  collected: number;
+  expenses: number;
+  net: number;
+}
+
+const SHORT_MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** `YYYY-MM` sumando meses (negativo = hacia atrás). */
+export function addMonths(yearMonth: string, delta: number): string {
+  const [y, m] = yearMonth.split('-').map(Number);
+  const index = y * 12 + (m - 1) + delta;
+  return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}`;
+}
+
+/**
+ * Lo cobrado, lo gastado y la utilidad de cada uno de los últimos `months` meses (el actual al final), con las mismas reglas de
+ * caja del resumen. Un mes sin movimientos sale en cero: el hueco también es información.
+ */
+export function monthlyTrend(
+  documents: readonly BusinessDocument[],
+  expenses: readonly BusinessExpense[],
+  today: string,
+  months: number,
+): MonthTrend[] {
+  const current = today.slice(0, 7);
+  return Array.from({ length: months }, (_, i) => {
+    const month = addMonths(current, i - (months - 1));
+    const [y, m] = month.split('-').map(Number);
+    const range = { from: `${month}-01`, to: `${month}-${pad(lastDay(y, m))}` };
+    const s = summarize(documents, expenses, range);
+    return { month, label: `${SHORT_MONTHS[m - 1]} ${String(y).slice(2)}`, collected: s.collected, expenses: s.expenses, net: s.net };
+  });
+}
+
+/**
+ * Las cotizaciones aceptadas que todavía no tienen factura (una factura anulada no cuenta): es dinero por facturar. Las más
+ * viejas primero, que son las que ya se debieron facturar.
+ */
+export function quotesToInvoice(documents: readonly BusinessDocument[]): BusinessDocument[] {
+  const invoiced = new Set(documents.filter((d) => d.kind === 'factura' && d.sourceId && d.status !== 'anulada').map((d) => d.sourceId));
+  return documents
+    .filter((d) => d.kind === 'cotizacion' && d.status === 'aceptada' && !invoiced.has(d.id))
+    .sort((a, b) => a.issueDate.localeCompare(b.issueDate) || a.number - b.number);
+}
+
 export type AgingBucketId = 'al_dia' | 'd1_30' | 'd31_60' | 'd61_mas';
 
 export const AGING_LABELS: Record<AgingBucketId, string> = {
