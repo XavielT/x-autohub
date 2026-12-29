@@ -51,6 +51,7 @@ export type IconName =
   | 'calendar'
   | 'clock'
   | 'contact'
+  | 'wallet'
   | 'check';
 
 const ICONS: Record<IconName, readonly string[]> = {
@@ -61,6 +62,7 @@ const ICONS: Record<IconName, readonly string[]> = {
   wrench: ['M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a1.9 1.9 0 0 0 2.7 2.7l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z'],
   boxes: [rect(3, 11, 8, 8, 1), rect(13, 11, 8, 8, 1), rect(8, 3, 8, 7, 1)],
   image: [rect(3, 4, 18, 16, 2), circle(9, 10, 1.6), 'M21 16l-5-5-8 8'],
+  wallet: [rect(3, 6, 18, 14, 2), 'M3 10h18', circle(16.5, 15, 1.2)],
   'file-text': ['M6 3h8l5 5v13H6z', 'M14 3v5h5', 'M9 13h7M9 17h7'],
   users: [circle(9, 8, 3.2), 'M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1', 'M16 5a3 3 0 0 1 0 6', 'M18 14.5a5 5 0 0 1 3 4.5v1'],
   sliders: ['M4 7h10M18 7h2M4 17h2M10 17h10', circle(16, 7, 2), circle(8, 17, 2)],

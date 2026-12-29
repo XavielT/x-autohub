@@ -16,11 +16,11 @@ import {
   TemplateId,
   Verdict,
 } from '../models/business-document.model';
-import { computeTotals, documentCode, todayIso } from '../utils/document-totals';
+import { computeTotals, documentCode, round2, todayIso } from '../utils/document-totals';
 import { newLineUid, validateDraft } from '../utils/document-templates';
 import { cleanExtraVehicles } from '../utils/document-vehicles';
 import { pickedFields } from './business-customer.service';
-import { newPaymentId, sortedPayments, sumPayments } from '../utils/document-payments';
+import { newPaymentId, sortedPayments, statusForBalance, sumPayments, validatePayment } from '../utils/document-payments';
 
 /** Una sola cadena literal: ver `PRODUCT_COLUMNS` en `product.service.ts`. */
 const DOCUMENT_COLUMNS =
@@ -243,6 +243,37 @@ export class BusinessDocumentService {
     return from(this.supabase.db.from('business_documents').update({ status }).eq('id', doc.id).select('id')).pipe(
       map((res) => {
         if (unwrap(res).length === 0) throw new Error('No tienes permiso para hacer esto.');
+      }),
+    );
+  }
+
+  /**
+   * Registra un abono sobre una factura ya guardada, sin abrir el formulario. Si el abono deja el saldo en cero, la factura
+   * pasa a Pagada (`statusForBalance`). Solo se cobra una factura emitida, y nunca más de lo pendiente.
+   * `paid` no se manda: lo calcula la base como la suma de los abonos (0066).
+   */
+  addPayment(doc: BusinessDocument, payment: DocumentPayment): Observable<BusinessDocument> {
+    if (doc.kind !== 'factura' || doc.status !== 'emitida') {
+      return throwError(() => new Error('Solo se cobra una factura emitida.'));
+    }
+    const invalid = validatePayment(payment, round2(doc.total - doc.paid));
+    if (invalid) return throwError(() => new Error(invalid));
+
+    const payments = cleanPayments([...doc.payments, payment]);
+    const status = statusForBalance(doc.status, round2(doc.total - sumPayments(payments)));
+
+    if (this.supabase.shouldUseMockData()) {
+      const saved: BusinessDocument = { ...doc, payments, paid: sumPayments(payments), status, updatedAt: new Date() };
+      this.writeMock(this.readMock().map((d) => (d.id === doc.id ? saved : d)));
+      return of(saved);
+    }
+
+    return from(
+      this.supabase.db.from('business_documents').update({ payments, status }).eq('id', doc.id).select(DOCUMENT_COLUMNS).single(),
+    ).pipe(
+      map((res) => {
+        if (res.error) throw new Error(translateDbError(res.error));
+        return toBusinessDocument(res.data);
       }),
     );
   }

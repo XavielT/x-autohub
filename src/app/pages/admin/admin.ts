@@ -84,6 +84,7 @@ export class Admin {
     { path: 'busqueda', icon: 'search', label: 'Búsqueda', description: 'Sinónimos y lo que la gente no encuentra' },
     { path: 'marca', icon: 'image', label: 'Marca', description: 'Ponle la insignia de X AutoHub a tus fotos' },
     { path: 'documentos', icon: 'file-text', label: 'Documentos', description: 'Cotizaciones y facturas para tus clientes' },
+    { path: 'finanzas', icon: 'wallet', label: 'Finanzas', description: 'Cobros, gastos, utilidad y lo que falta por cobrar' },
     { path: 'clientes', icon: 'contact', label: 'Clientes', description: 'Tus clientes, sus datos y sus vehículos' },
     { path: 'usuarios', icon: 'users', label: 'Usuarios', description: 'Cuentas, verificación y permisos' },
     { path: 'ajustes', icon: 'sliders', label: 'Ajustes', description: 'Cuentas para transferir y dirección de retiro' },

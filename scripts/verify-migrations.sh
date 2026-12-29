@@ -3550,6 +3550,31 @@ echo "   (la 0068 tambien, dos veces)"
 CHECK_DB=upgrade check "la siembra queda una sola vez tras repetirla" "1" "select count(*) from search_synonym_groups where terms @> array['bumper'];"
 CHECK_DB=upgrade check "search_products sigue respondiendo en la base que se actualiza" "t" "select count(*) >= 0 from search_products(p_query => 'frenos');"
 
+echo "→ Gastos del negocio: solo admin, restricciones y trigger de autor y fechas (migracion 0070)"
+scalar "delete from business_expenses;" >/dev/null
+check "anon no lee los gastos" "ERROR:  permission denied for table business_expenses" "$(as_anon "select count(*) from business_expenses;")"
+check "un usuario normal ve cero gastos" "0" "$(as_user "$USER_A" "select count(*) from business_expenses;")"
+check "y no puede anotar uno" "ERROR:  new row violates row-level security policy for table \"business_expenses\"" "$(as_user "$USER_A" "insert into business_expenses (amount) values (10);")"
+check "el admin anota un gasto (por defecto: otros, efectivo, de hoy)" "2500.00|otros|efectivo|true" "$(as_user "$ADMIN" "insert into business_expenses (amount) values (2500) returning amount || '|' || category || '|' || method || '|' || (expense_date = current_date);")"
+check "el autor queda anotado con la sesion del admin" "t" "$(as_user "$ADMIN" "select created_by = '$ADMIN' from business_expenses limit 1;")"
+check "un monto de cero se rechaza" "ERROR:  new row for relation \"business_expenses\" violates check constraint \"business_expenses_amount_check\"" "$(as_user "$ADMIN" "insert into business_expenses (amount) values (0);")"
+check "un monto negativo tambien" "ERROR:  new row for relation \"business_expenses\" violates check constraint \"business_expenses_amount_check\"" "$(as_user "$ADMIN" "insert into business_expenses (amount) values (-5);")"
+check "una categoria inventada se rechaza" "ERROR:  new row for relation \"business_expenses\" violates check constraint \"business_expenses_category_check\"" "$(as_user "$ADMIN" "insert into business_expenses (amount, category) values (10, 'viajes');")"
+check "un metodo de pago inventado tambien" "ERROR:  new row for relation \"business_expenses\" violates check constraint \"business_expenses_method_check\"" "$(as_user "$ADMIN" "insert into business_expenses (amount, method) values (10, 'bitcoin');")"
+check "el admin edita el monto" "3100.50" "$(as_user "$ADMIN" "update business_expenses set amount = 3100.5 returning amount;")"
+check "pero el autor y la fecha de creacion no se reescriben" "true|true" "$(as_user "$ADMIN" "update business_expenses set created_by = null, created_at = '2001-01-01' returning (created_by = '$ADMIN') || '|' || (created_at > '2020-01-01');")"
+check "un usuario normal no edita (RLS no le deja ver la fila: cero filas)" "0" "$(as_user "$USER_A" "with u as (update business_expenses set amount = 1 returning 1) select count(*) from u;")"
+check "ni borra" "0" "$(as_user "$USER_A" "with d as (delete from business_expenses returning 1) select count(*) from d;")"
+check "el gasto sigue ahi, intacto" "3100.50" "select amount from business_expenses;"
+check "el admin borra su gasto" "1" "$(as_user "$ADMIN" "with d as (delete from business_expenses returning 1) select count(*) from d;")"
+apply supabase/migrations/0070_business_expenses.sql
+check "repetir la migracion no pierde ni duplica nada" "0" "select count(*) from business_expenses;"
+
+echo "→ Camino de actualizacion de la 0070"
+apply supabase/migrations/0070_business_expenses.sql upgrade
+apply supabase/migrations/0070_business_expenses.sql upgrade
+echo "   (aplicada dos veces)"
+
 # --- Resumen ------------------------------------------------------------------
 
 echo

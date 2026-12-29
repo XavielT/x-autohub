@@ -90,6 +90,50 @@ describe('BusinessDocumentService (modo simulado)', () => {
     expect((await firstValueFrom(service.list())).map((d) => d.id)).toEqual([doc.id]);
   });
 
+  describe('addPayment (cobrar sin abrir el formulario)', () => {
+    const payment = (amount: number) => ({ id: `p${amount}`, date: '2026-11-26', amount, method: 'transferencia' as const, note: '' });
+
+    async function issuedInvoice() {
+      const saved = await firstValueFrom(service.save(draft('factura')));
+      await firstValueFrom(service.setStatus(saved, 'emitida'));
+      return (await firstValueFrom(service.list()))[0]; // total 3000
+    }
+
+    it('un abono parcial suma a lo cobrado y deja la factura emitida', async () => {
+      const doc = await issuedInvoice();
+      const saved = await firstValueFrom(service.addPayment(doc, payment(1000)));
+
+      expect(saved).toMatchObject({ paid: 1000, status: 'emitida' });
+      expect(saved.payments).toHaveLength(1);
+    });
+
+    it('el abono que salda la factura la pasa a Pagada y queda guardado', async () => {
+      const doc = await issuedInvoice();
+      const partial = await firstValueFrom(service.addPayment(doc, payment(1000)));
+      const done = await firstValueFrom(service.addPayment(partial, payment(2000)));
+
+      expect(done).toMatchObject({ paid: 3000, status: 'pagada' });
+      expect((await firstValueFrom(service.list()))[0]).toMatchObject({ paid: 3000, status: 'pagada' });
+    });
+
+    it('no acepta más de lo pendiente ni un monto de cero', async () => {
+      const doc = await issuedInvoice();
+      await expect(firstValueFrom(service.addPayment(doc, payment(3000.01)))).rejects.toThrow(/mayor que lo pendiente/);
+      await expect(firstValueFrom(service.addPayment(doc, payment(0)))).rejects.toThrow(/más de cero/);
+    });
+
+    it('solo se cobra una factura emitida: ni un borrador, ni una cotización, ni una pagada', async () => {
+      const borrador = await firstValueFrom(service.save(draft('factura')));
+      const cotizacion = await firstValueFrom(service.save(draft()));
+      await expect(firstValueFrom(service.addPayment(borrador, payment(100)))).rejects.toThrow(/factura emitida/);
+      await expect(firstValueFrom(service.addPayment(cotizacion, payment(100)))).rejects.toThrow(/factura emitida/);
+
+      const doc = await issuedInvoice();
+      const paid = await firstValueFrom(service.addPayment(doc, payment(3000)));
+      await expect(firstValueFrom(service.addPayment(paid, payment(1)))).rejects.toThrow(/factura emitida/);
+    });
+  });
+
   it('guarda líneas a determinar sin precio y no suman al total', async () => {
     const d = draft();
     d.items.push({ ...d.items[0], uid: 'tbd1', description: 'Pieza a determinar', unitPrice: 9999, tbd: true });

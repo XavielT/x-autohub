@@ -120,6 +120,21 @@ export type BusinessCustomerRow = {
   updated_at: string;
 }
 
+/** Gasto del negocio (migración 0070). Solo un admin lee y escribe. */
+export type BusinessExpenseRow = {
+  id: string;
+  /** `YYYY-MM-DD`. */
+  expense_date: string;
+  amount: number;
+  category: 'repuestos' | 'herramientas' | 'alquiler' | 'servicios' | 'nomina' | 'transporte' | 'marketing' | 'impuestos' | 'comisiones' | 'otros';
+  vendor: string;
+  method: 'efectivo' | 'transferencia' | 'tarjeta' | 'cheque' | 'otro';
+  note: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 /** A qué se refiere una reseña. Migración 0020. */
 export type ReviewTargetDb = 'product' | 'service';
 
@@ -1328,6 +1343,13 @@ export type Database = {
         Row: BusinessCustomerRow;
         Insert: Insert<BusinessCustomerRow, 'name'>;
         Update: Partial<Omit<BusinessCustomerRow, 'name_key'>>;
+        Relationships: [];
+      };
+      /** Gastos del negocio (0070). Solo admin. */
+      business_expenses: {
+        Row: BusinessExpenseRow;
+        Insert: Insert<BusinessExpenseRow, 'amount'>;
+        Update: Partial<BusinessExpenseRow>;
         Relationships: [];
       };
       /** Cotizaciones y facturas (0063). Solo admin. */

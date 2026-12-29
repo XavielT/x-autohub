@@ -45,7 +45,7 @@ describe('Admin', () => {
     return { fixture, componente: fixture.componentInstance };
   }
 
-  it('un admin ve las doce secciones', () => {
+  it('un admin ve las trece secciones', () => {
     const { componente } = montar('admin');
 
     expect(componente.sections().map((s) => s.path)).toEqual([
@@ -58,6 +58,7 @@ describe('Admin', () => {
       'busqueda',
       'marca',
       'documentos',
+      'finanzas',
       'clientes',
       'usuarios',
       'ajustes',

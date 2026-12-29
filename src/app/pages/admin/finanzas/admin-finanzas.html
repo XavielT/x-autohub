@@ -1,0 +1,211 @@
+<section class="tl fin">
+  <header class="tl__head">
+    <h2 class="tl__title">Finanzas</h2>
+    <p class="tl__lead">
+      Lo cobrado cuenta el día de cada pago, y lo gastado el día del gasto. La utilidad es la diferencia.
+    </p>
+  </header>
+
+  @if (isLoading()) {
+    <app-skeleton variant="row" [count]="4" label="Cargando las finanzas…" />
+  } @else if (loadFailed()) {
+    <p class="tl__empty">
+      No se pudieron cargar las finanzas.
+      <button type="button" class="tl__btn tl__btn--ghost" (click)="retry()">Reintentar</button>
+    </p>
+  } @else {
+    <div class="tl__chips" role="group" aria-label="Período">
+      @for (p of periods; track p) {
+        <button type="button" class="tl__chip" [class.is-active]="period() === p" [attr.aria-pressed]="period() === p" (click)="setPeriod(p)">
+          {{ periodLabels[p] }}
+        </button>
+      }
+    </div>
+
+    <div class="fin__kpis">
+      <article class="tl__card fin__kpi">
+        <span class="fin__kpi-label">Cobrado</span>
+        <strong class="fin__kpi-value">RD$ {{ summary().collected | number:'1.2-2' }}</strong>
+        <span class="tl__muted">{{ summary().paymentsCount }} {{ summary().paymentsCount === 1 ? 'pago' : 'pagos' }}</span>
+      </article>
+      <article class="tl__card fin__kpi">
+        <span class="fin__kpi-label">Gastos</span>
+        <strong class="fin__kpi-value">RD$ {{ summary().expenses | number:'1.2-2' }}</strong>
+        <span class="tl__muted">{{ periodExpenses().length }} {{ periodExpenses().length === 1 ? 'gasto' : 'gastos' }}</span>
+      </article>
+      <article class="tl__card fin__kpi fin__kpi--net" [class.is-loss]="summary().net < 0">
+        <span class="fin__kpi-label">{{ summary().net < 0 ? 'Pérdida' : 'Utilidad' }}</span>
+        <strong class="fin__kpi-value">RD$ {{ summary().net | number:'1.2-2' }}</strong>
+        <span class="tl__muted">cobrado menos gastos</span>
+      </article>
+      <article class="tl__card fin__kpi">
+        <span class="fin__kpi-label">Facturado</span>
+        <strong class="fin__kpi-value">RD$ {{ summary().invoiced | number:'1.2-2' }}</strong>
+        <span class="tl__muted">facturas emitidas en el período</span>
+      </article>
+    </div>
+
+    @if (summary().collectedByMethod.length > 0 || categoryShare().length > 0) {
+      <div class="fin__split">
+        @if (summary().collectedByMethod.length > 0) {
+          <div class="tl__card">
+            <h3 class="tl__name">Cobrado por método</h3>
+            <ul class="fin__rows">
+              @for (m of summary().collectedByMethod; track m.method) {
+                <li><span>{{ methodLabels[m.method] }}</span><strong>RD$ {{ m.amount | number:'1.2-2' }}</strong></li>
+              }
+            </ul>
+          </div>
+        }
+        @if (categoryShare().length > 0) {
+          <div class="tl__card">
+            <h3 class="tl__name">Gastos por categoría</h3>
+            <ul class="fin__rows">
+              @for (c of categoryShare(); track c.category) {
+                <li>
+                  <span class="fin__cat">
+                    {{ categoryLabels[c.category] }}
+                    <span class="fin__bar" aria-hidden="true"><span class="fin__bar-fill" [style.width.%]="c.percent"></span></span>
+                  </span>
+                  <strong>RD$ {{ c.amount | number:'1.2-2' }} <small class="tl__muted">{{ c.percent }}%</small></strong>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Por cobrar: es lo que falta hoy, sin importar el período. -->
+    <section class="fin__section" aria-labelledby="fin-receivable">
+      <div class="tl__row">
+        <h3 class="tl__name" id="fin-receivable">Por cobrar</h3>
+        <a class="tl__link" routerLink="/admin/documentos">Ver documentos</a>
+      </div>
+      <p class="tl__sub">
+        <strong>RD$ {{ receivable() | number:'1.2-2' }}</strong> en {{ open().length }} {{ open().length === 1 ? 'factura' : 'facturas' }}.
+        @if (overdueTotal() > 0) { <span class="fin__late">RD$ {{ overdueTotal() | number:'1.2-2' }} ya vencido.</span> }
+      </p>
+
+      @if (open().length === 0) {
+        <p class="tl__empty">No hay facturas con saldo pendiente. Todo está cobrado.</p>
+      } @else {
+        <ul class="fin__aging" aria-label="Por cobrar según su antigüedad">
+          @for (b of aging(); track b.id) {
+            <li class="tl__card fin__aging-item" [class.is-bad]="b.id !== 'al_dia' && b.count > 0">
+              <span class="fin__kpi-label">{{ b.label }}</span>
+              <strong>RD$ {{ b.total | number:'1.2-2' }}</strong>
+              <span class="tl__muted">{{ b.count }} {{ b.count === 1 ? 'factura' : 'facturas' }}</span>
+            </li>
+          }
+        </ul>
+
+        <ul class="tl__list">
+          @for (d of open(); track d.id) {
+            <li class="tl__card">
+              <div class="tl__row">
+                <span class="tl__name">{{ d.code }} · {{ d.customerName || 'Sin nombre' }}</span>
+                <strong>RD$ {{ balance(d) | number:'1.2-2' }}</strong>
+              </div>
+              <p class="tl__sub">
+                Total RD$ {{ d.total | number:'1.2-2' }}
+                @if (d.paid > 0) { · ya pagó RD$ {{ d.paid | number:'1.2-2' }} }
+                @if (daysLate(d) > 0) {
+                  · <span class="fin__late">{{ daysLate(d) }} {{ daysLate(d) === 1 ? 'día' : 'días' }} de atraso</span>
+                } @else if (d.validUntil) {
+                  · vence el {{ d.validUntil | date:'d MMM y' }}
+                }
+              </p>
+              <div class="tl__actions fin__settle">
+                <label class="fin__method">
+                  <span class="tl__muted">Cobrada con</span>
+                  <select class="tl__input" [attr.aria-label]="'Método de pago de ' + d.code" (change)="setSettleMethod(d, $event)">
+                    @for (m of methods; track m) { <option [value]="m" [selected]="methodFor(d) === m">{{ methodLabels[m] }}</option> }
+                  </select>
+                </label>
+                <button type="button" class="tl__btn" [class.tl__btn--confirm]="confirmingSettleId() === d.id"
+                        [disabled]="settlingId() !== null" [attr.aria-busy]="settlingId() === d.id" (click)="settle(d)">
+                  {{ settlingId() === d.id ? 'Guardando…' : confirmingSettleId() === d.id ? '¿Cobrado todo? Toca otra vez' : 'Marcar pagada' }}
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="fin__section" aria-labelledby="fin-expenses">
+      <div class="tl__row">
+        <h3 class="tl__name" id="fin-expenses">Gastos</h3>
+        @if (!draft()) { <button type="button" class="tl__btn tl__btn--small" (click)="newExpense()">+ Nuevo gasto</button> }
+      </div>
+
+      @if (draft(); as d) {
+        <form class="tl__card" (submit)="$event.preventDefault(); save()" novalidate>
+          <h3 class="tl__name">{{ d.id === null ? 'Nuevo gasto' : 'Editar gasto' }}</h3>
+          <div class="tl__form">
+            <label class="tl__field">
+              <span>Fecha</span>
+              <input class="tl__input" type="date" name="date" [value]="d.date" (input)="setText('date', $event)" />
+            </label>
+            <label class="tl__field">
+              <span>Monto RD$</span>
+              <input class="tl__input" type="number" name="amount" min="0.01" step="0.01" inputmode="decimal"
+                     [value]="d.amount || ''" (input)="setAmount($event)" />
+            </label>
+            <label class="tl__field">
+              <span>En qué se gastó</span>
+              <select class="tl__input" name="category" (change)="setCategory($event)">
+                @for (c of categories; track c) { <option [value]="c" [selected]="d.category === c">{{ categoryLabels[c] }}</option> }
+              </select>
+            </label>
+            <label class="tl__field">
+              <span>Cómo se pagó</span>
+              <select class="tl__input" name="method" (change)="setMethod($event)">
+                @for (m of methods; track m) { <option [value]="m" [selected]="d.method === m">{{ methodLabels[m] }}</option> }
+              </select>
+            </label>
+            <label class="tl__field tl__field--wide">
+              <span>A quién se le pagó <small class="tl__muted">(opcional)</small></span>
+              <input class="tl__input" type="text" name="vendor" maxlength="120" autocomplete="off" [value]="d.vendor" (input)="setText('vendor', $event)" />
+            </label>
+            <label class="tl__field tl__field--wide">
+              <span>Nota <small class="tl__muted">(el número de la factura del proveedor, por ejemplo)</small></span>
+              <input class="tl__input" type="text" name="note" maxlength="200" autocomplete="off" [value]="d.note" (input)="setText('note', $event)" />
+            </label>
+          </div>
+          <div class="tl__actions">
+            <button type="button" class="tl__btn tl__btn--ghost" (click)="cancel()" [disabled]="isSaving()">Cancelar</button>
+            <button type="submit" class="tl__btn" [disabled]="isSaving()" [attr.aria-busy]="isSaving()">{{ isSaving() ? 'Guardando…' : 'Guardar' }}</button>
+          </div>
+        </form>
+      }
+
+      @if (periodExpenses().length === 0) {
+        <p class="tl__empty">No hay gastos en este período. Anota el primero con "+ Nuevo gasto".</p>
+      } @else {
+        <ul class="tl__list">
+          @for (e of periodExpenses(); track e.id) {
+            <li class="tl__card">
+              <div class="tl__row">
+                <span class="tl__name">{{ categoryLabels[e.category] }}</span>
+                <strong>RD$ {{ e.amount | number:'1.2-2' }}</strong>
+              </div>
+              <p class="tl__sub">
+                {{ e.date | date:'d MMM y' }} · {{ methodLabels[e.method] }}
+                @if (e.vendor) { · {{ e.vendor }} }
+                @if (e.note) { · {{ e.note }} }
+              </p>
+              <div class="tl__actions">
+                <button type="button" class="tl__btn tl__btn--ghost" (click)="edit(e)">Editar</button>
+                <button type="button" class="tl__btn tl__btn--danger" [class.tl__btn--confirm]="confirmingDeleteId() === e.id" (click)="remove(e)">
+                  {{ confirmingDeleteId() === e.id ? '¿Seguro? Toca otra vez' : 'Borrar' }}
+                </button>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</section>
