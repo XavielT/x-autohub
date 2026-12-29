@@ -1,0 +1,43 @@
+@if (snapshot(); as s) {
+  @if (hasAnything()) {
+    <section class="din" aria-labelledby="din-title">
+      <h2 class="din__title" id="din-title">Dinero pendiente</h2>
+      <ul class="din__grid">
+        <li>
+          <a class="din__tile" routerLink="/admin/finanzas">
+            <span class="din__label">Por cobrar</span>
+            <strong class="din__value">RD$ {{ s.receivable | number:'1.0-0' }}</strong>
+            <span class="din__hint">{{ s.receivableCount }} {{ s.receivableCount === 1 ? 'factura' : 'facturas' }}</span>
+          </a>
+        </li>
+        @if (s.overdueCount > 0) {
+          <li>
+            <a class="din__tile din__tile--alert" routerLink="/admin/documentos" [queryParams]="{ vista: 'vencidas' }">
+              <span class="din__label">Vencido</span>
+              <strong class="din__value">RD$ {{ s.overdueTotal | number:'1.0-0' }}</strong>
+              <span class="din__hint">{{ s.overdueCount }} {{ s.overdueCount === 1 ? 'factura vencida' : 'facturas vencidas' }}</span>
+            </a>
+          </li>
+        }
+        @if (s.toBillCount > 0) {
+          <li>
+            <a class="din__tile" routerLink="/admin/documentos" [queryParams]="{ vista: 'porFacturar' }">
+              <span class="din__label">Por facturar</span>
+              <strong class="din__value">RD$ {{ s.toBillTotal | number:'1.0-0' }}</strong>
+              <span class="din__hint">{{ s.toBillCount }} {{ s.toBillCount === 1 ? 'cotización aceptada' : 'cotizaciones aceptadas' }}</span>
+            </a>
+          </li>
+        }
+        @if (s.payableCount > 0) {
+          <li>
+            <a class="din__tile" routerLink="/admin/compras">
+              <span class="din__label">Por pagar</span>
+              <strong class="din__value">RD$ {{ s.payable | number:'1.0-0' }}</strong>
+              <span class="din__hint">a proveedores · {{ s.payableCount }} {{ s.payableCount === 1 ? 'compra' : 'compras' }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+}

@@ -6,6 +6,7 @@ import { AdminServicesService } from '../../../shared/services/admin-services.se
 import { HubMarketService } from '../../../shared/services/hub-market.service';
 import { AdminPublicar } from './publicar/admin-publicar';
 import { AdminHoy } from './hoy/admin-hoy';
+import { AdminDinero } from './dinero/admin-dinero';
 import { Icon, IconName } from '../../../shared/ui/icon/icon';
 
 interface AdminSection {
@@ -32,7 +33,7 @@ interface AdminSection {
  */
 @Component({
   selector: 'app-admin',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, AdminPublicar, AdminHoy, Icon],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AdminPublicar, AdminHoy, AdminDinero, Icon],
   templateUrl: './admin.html',
   styleUrl: './admin.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

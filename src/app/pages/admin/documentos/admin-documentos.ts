@@ -375,6 +375,9 @@ export class AdminDocumentos implements OnInit {
       this.view.set('pick');
     }
     this.customerFilter.set(params.get('filtrar'));
+    // `?vista=vencidas` o `?vista=porFacturar` (los enlaces de "Dinero pendiente"): abre la lista ya filtrada. Otro valor se ignora.
+    const wantedView = params.get('vista');
+    if (wantedView === 'vencidas' || wantedView === 'porFacturar') this.filter.set(wantedView);
     this.pendingOpenId.set(params.get('abrir'));
     this.reload();
     this.reloadCustomers();

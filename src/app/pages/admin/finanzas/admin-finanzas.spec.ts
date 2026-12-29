@@ -5,6 +5,8 @@ import { firstValueFrom } from 'rxjs';
 import { AdminFinanzas } from './admin-finanzas';
 import { AuthService } from '../../../../shared/services/auth.service';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
+import { PurchaseService } from '../../../../shared/services/purchase.service';
+import { SupplierService } from '../../../../shared/services/supplier.service';
 import { BusinessExpenseService } from '../../../../shared/services/business-expense.service';
 import { RecurringExpenseService } from '../../../../shared/services/recurring-expense.service';
 import { ToastService } from '../../../../shared/services/toast.service';
@@ -342,6 +344,27 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
       expect(c.barHeight(500)).toBe(50);
       expect(c.barHeight(1)).toBe(3);
       expect(c.barHeight(0)).toBe(0);
+    });
+  });
+
+  describe('por pagar a proveedores', () => {
+    it('sin compras sin pagar no sale la sección', async () => {
+      const { el } = await montar();
+      expect(el.textContent).not.toContain('Por pagar a proveedores');
+    });
+
+    it('con compras sin pagar dice cuánto se debe y la posición contra lo que te deben', async () => {
+      const suppliers = TestBed.inject(SupplierService);
+      const s = await firstValueFrom(suppliers.save({ id: null, name: 'Autopartes', phone: '', rnc: '', note: '', isActive: true }));
+      const purchases = TestBed.inject(PurchaseService);
+      await firstValueFrom(purchases.save({ id: null, supplierId: s.id, date: today, reference: 'F-1', items: [{ description: 'x', quantity: 1, unitCost: 800 }], status: 'pedida', note: '' }));
+      const paid = await firstValueFrom(purchases.save({ id: null, supplierId: s.id, date: today, reference: 'F-2', items: [{ description: 'y', quantity: 1, unitCost: 300 }], status: 'recibida', note: '' }));
+      await firstValueFrom(purchases.pay(paid, 'efectivo', today));
+      const { c, el } = await montar();
+
+      expect(c.pending()).toMatchObject({ payable: 800, payableCount: 1 });
+      expect(el.textContent).toContain('Por pagar a proveedores');
+      expect(el.textContent).toContain('en contra');
     });
   });
 

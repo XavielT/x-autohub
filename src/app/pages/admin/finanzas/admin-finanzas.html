@@ -143,6 +143,26 @@
       </section>
     }
 
+    @if (pending().payableCount > 0) {
+      <section class="fin__section" aria-labelledby="fin-payable">
+        <div class="tl__row">
+          <h3 class="tl__name" id="fin-payable">Por pagar a proveedores</h3>
+          <a class="tl__link" routerLink="/admin/compras">Ir a Compras</a>
+        </div>
+        <div class="tl__card">
+          <p class="tl__sub">
+            <strong>RD$ {{ pending().payable | number:'1.2-2' }}</strong> en {{ pending().payableCount }}
+            {{ pending().payableCount === 1 ? 'compra sin pagar' : 'compras sin pagar' }}.
+          </p>
+          <p class="tl__sub">
+            Hoy te deben RD$ {{ pending().receivable | number:'1.2-2' }} y debes RD$ {{ pending().payable | number:'1.2-2' }}:
+            @if (pending().position >= 0) { quedarías <strong>RD$ {{ pending().position | number:'1.2-2' }} a favor</strong> si todo se cobrara y se pagara. }
+            @else { quedarías <strong>RD$ {{ -pending().position | number:'1.2-2' }} en contra</strong> si todo se cobrara y se pagara. }
+          </p>
+        </div>
+      </section>
+    }
+
     <!-- Por cobrar: es lo que falta hoy, sin importar el período. -->
     <section class="fin__section" aria-labelledby="fin-receivable">
       <div class="tl__row">

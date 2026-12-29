@@ -1,12 +1,15 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { Skeleton } from '../../../../shared/ui/skeleton/skeleton';
 import { FixedExpenses } from './fijos/fixed-expenses';
 import { FinanceTargetsPanel } from './metas/finance-targets';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { BusinessExpenseService } from '../../../../shared/services/business-expense.service';
+import { PurchaseService } from '../../../../shared/services/purchase.service';
+import { Purchase } from '../../../../shared/models/purchase.model';
+import { moneySnapshot } from '../../../../shared/utils/money-snapshot';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { SiteSettingsService } from '../../../../shared/services/site-settings.service';
 import { BusinessDocument, PAYMENT_METHOD_LABELS, PaymentMethod } from '../../../../shared/models/business-document.model';
@@ -77,6 +80,7 @@ const toDraft = (e: BusinessExpense): ExpenseDraft => ({
 export class AdminFinanzas implements OnInit {
   private readonly documentsApi = inject(BusinessDocumentService);
   private readonly expensesApi = inject(BusinessExpenseService);
+  private readonly purchasesApi = inject(PurchaseService);
   private readonly toast = inject(ToastService);
   private readonly settings = inject(SiteSettingsService);
 
@@ -89,6 +93,10 @@ export class AdminFinanzas implements OnInit {
 
   readonly documents = signal<BusinessDocument[]>([]);
   readonly expenses = signal<BusinessExpense[]>([]);
+  /** Las compras a proveedores: solo para decir cuánto se debe. Si no cargan, esa sección simplemente no sale. */
+  readonly purchases = signal<Purchase[]>([]);
+  /** Lo que te deben, lo que debes y lo que falta por facturar: la foto de **hoy**. */
+  readonly pending = computed(() => moneySnapshot(this.documents(), this.purchases(), this.today));
   readonly isLoading = signal(true);
   readonly loadFailed = signal(false);
 
@@ -174,10 +182,15 @@ export class AdminFinanzas implements OnInit {
   }
 
   private load(): void {
-    forkJoin({ documents: this.documentsApi.list(), expenses: this.expensesApi.list() }).subscribe({
-      next: ({ documents, expenses }) => {
+    forkJoin({
+      documents: this.documentsApi.list(),
+      expenses: this.expensesApi.list(),
+      purchases: this.purchasesApi.list().pipe(catchError(() => of([] as Purchase[]))),
+    }).subscribe({
+      next: ({ documents, expenses, purchases }) => {
         this.documents.set(documents);
         this.expenses.set(expenses);
+        this.purchases.set(purchases);
         this.loadFailed.set(false);
         this.isLoading.set(false);
       },

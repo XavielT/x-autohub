@@ -809,6 +809,18 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       expect(c.draft()?.customerName).toBe('Juan');
     });
 
+    it('?vista=vencidas abre la lista de facturas vencidas', async () => {
+      expect((await montarConParams({ vista: 'vencidas' })).c.filter()).toBe('vencidas');
+    });
+
+    it('?vista=porFacturar abre la lista de cotizaciones por facturar', async () => {
+      expect((await montarConParams({ vista: 'porFacturar' })).c.filter()).toBe('porFacturar');
+    });
+
+    it('un ?vista= desconocido se ignora', async () => {
+      expect((await montarConParams({ vista: 'cualquiera' })).c.filter()).toBe('all');
+    });
+
     it('?abrir con un documento que ya no existe lo dice y deja la lista', async () => {
       const { c } = await montarConParams({ abrir: 'no-existe' }, dosClientes());
       expect(c.view()).toBe('list');
