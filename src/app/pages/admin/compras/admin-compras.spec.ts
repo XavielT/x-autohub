@@ -167,4 +167,45 @@ describe('AdminCompras', () => {
       firstValueFrom(TestBed.inject(PurchaseService).save({ id: null, supplierId: s.id, date: '2026-12-10', reference: '', status: 'recibida', note: '', items: [{ description: 'x', quantity: 1, unitCost: 10, partId: 1 }] })),
     ).rejects.toThrow(/usa «Recibir»/);
   });
+
+  describe('por reponer', () => {
+    it('lista lo que está por debajo del mínimo y "Pedir" arma una compra con esa pieza', async () => {
+      await mkSupplier();
+      const { c, fixture } = await montar();
+      expect(c.restock().length).toBeGreaterThan(0);
+      const first = c.restock()[0];
+
+      c.tab.set('reponer');
+      fixture.detectChanges();
+      c.orderRestock(first);
+
+      expect(c.tab()).toBe('compras');
+      expect(c.purchaseDraft()?.items).toEqual([expect.objectContaining({ partId: first.partId, quantity: first.suggested, description: first.name })]);
+    });
+
+    it('una segunda pieza se suma a la compra abierta y la repetida se avisa', async () => {
+      await mkSupplier();
+      const { c } = await montar();
+      const [a, b] = c.restock();
+
+      c.orderRestock(a);
+      c.orderRestock(b);
+      expect(c.purchaseDraft()?.items).toHaveLength(2);
+
+      c.orderRestock(a);
+      expect(c.purchaseDraft()?.items).toHaveLength(2);
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('ya está'), 'error');
+    });
+
+    it('sin proveedores manda a crear uno, y el mínimo se recuerda', async () => {
+      const { c } = await montar();
+      c.orderRestock(c.restock()[0]);
+      expect(c.purchaseDraft()).toBeNull();
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('agrega un proveedor'), 'error');
+
+      c.setMinimum(ev('0'));
+      expect(c.minimum()).toBe(0);
+      expect(localStorage.getItem('x-autohub.restockMinimum')).toBe('0');
+    });
+  });
 });

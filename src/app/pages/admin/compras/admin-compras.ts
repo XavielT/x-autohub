@@ -20,9 +20,12 @@ import {
 } from '../../../../shared/models/purchase.model';
 import { PAYMENT_METHODS } from '../../../../shared/utils/document-payments';
 import { todayIso } from '../../../../shared/utils/document-totals';
+import { DEFAULT_RESTOCK_MINIMUM, RestockItem, restockList } from '../../../../shared/utils/restock';
 import { filledItems, isPayable, isReceivable, payableTotal, purchaseTotal, stockUnits } from '../../../../shared/utils/purchase-rules';
 
-type Tab = 'compras' | 'proveedores';
+type Tab = 'compras' | 'reponer' | 'proveedores';
+
+const MINIMUM_KEY = 'x-autohub.restockMinimum';
 type Filter = 'todas' | 'porPagar' | 'pagadas';
 
 const blankItem = (): PurchaseItem => ({ description: '', quantity: 1, unitCost: 0 });
@@ -73,6 +76,8 @@ export class AdminCompras implements OnInit {
   readonly products = signal<ProductModel[]>([]);
   readonly variants = signal<ProductVariantModel[]>([]);
   readonly receivingId = signal<string | null>(null);
+  /** El stock con el que una pieza entra a "Por reponer"; se recuerda en este navegador. */
+  readonly minimum = signal(readMinimum());
 
   readonly purchaseDraft = signal<PurchaseDraft | null>(null);
   readonly supplierDraft = signal<SupplierDraft | null>(null);
@@ -89,6 +94,8 @@ export class AdminCompras implements OnInit {
     const f = this.filter();
     return this.purchases().filter((p) => (f === 'porPagar' ? p.expenseId === null && p.status !== 'cancelada' : f === 'pagadas' ? p.expenseId !== null : true));
   });
+
+  readonly restock = computed(() => restockList(this.products(), this.variants(), this.purchases(), this.minimum()));
 
   /** El total de lo que se está escribiendo, tal como lo va a calcular la base. */
   readonly draftTotal = computed(() => purchaseTotal(filledItems(this.purchaseDraft()?.items ?? [])));
@@ -158,6 +165,40 @@ export class AdminCompras implements OnInit {
     const wasReceived = this.purchases().find((p) => p.id === d.id)?.status === 'recibida';
     return linked && !wasReceived ? this.statuses.filter((s) => s !== 'recibida') : this.statuses;
   });
+
+  // --- Por reponer ---
+
+  setMinimum(event: Event): void {
+    const value = Math.max(0, Math.min(999, Math.floor(Number((event.target as HTMLInputElement).value) || 0)));
+    this.minimum.set(value);
+    try {
+      localStorage.setItem(MINIMUM_KEY, String(value));
+    } catch {
+      // Sin storage el valor vale solo para esta visita.
+    }
+  }
+
+  /** Arma una línea de compra con la pieza y la cantidad sugerida; si ya hay una compra abierta, la agrega ahí. */
+  orderRestock(item: RestockItem): void {
+    const line: PurchaseItem = { description: item.name, quantity: item.suggested, unitCost: item.lastCost ?? 0, partId: item.partId, variantId: item.variantId };
+    const open = this.purchaseDraft();
+    if (open) {
+      const items = open.items.filter((i) => i.description.trim() !== '' || i.unitCost > 0);
+      if (items.some((i) => i.partId === item.partId && (i.variantId ?? null) === item.variantId)) {
+        this.toast.show('Esa pieza ya está en la compra que estás armando.', 'error');
+      } else {
+        this.purchaseDraft.set({ ...open, items: [...items, line] });
+      }
+    } else {
+      const first = this.activeSuppliers()[0];
+      if (!first) {
+        this.toast.show('Primero agrega un proveedor en la pestaña Proveedores.', 'error');
+        return;
+      }
+      this.purchaseDraft.set({ ...blankPurchase(first.id), items: [line] });
+    }
+    this.tab.set('compras');
+  }
 
   // --- Compras ---
 
@@ -396,5 +437,14 @@ export class AdminCompras implements OnInit {
         this.toast.show(error.message, 'error');
       },
     });
+  }
+}
+
+function readMinimum(): number {
+  try {
+    const n = Number(localStorage.getItem(MINIMUM_KEY));
+    return Number.isFinite(n) && localStorage.getItem(MINIMUM_KEY) !== null && n >= 0 ? Math.floor(n) : DEFAULT_RESTOCK_MINIMUM;
+  } catch {
+    return DEFAULT_RESTOCK_MINIMUM;
   }
 }

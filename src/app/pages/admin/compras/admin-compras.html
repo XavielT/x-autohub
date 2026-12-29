@@ -12,6 +12,7 @@
   } @else {
     <div class="tl__chips" role="group" aria-label="Sección">
       <button type="button" class="tl__chip" [class.is-active]="tab() === 'compras'" [attr.aria-pressed]="tab() === 'compras'" (click)="tab.set('compras')">Compras</button>
+      <button type="button" class="tl__chip" [class.is-active]="tab() === 'reponer'" [attr.aria-pressed]="tab() === 'reponer'" (click)="tab.set('reponer')">Por reponer@if (restock().length) { ({{ restock().length }}) }</button>
       <button type="button" class="tl__chip" [class.is-active]="tab() === 'proveedores'" [attr.aria-pressed]="tab() === 'proveedores'" (click)="tab.set('proveedores')">Proveedores</button>
     </div>
 
@@ -163,6 +164,35 @@
                 }
               </div>
             }
+          </li>
+        }
+      </ul>
+    } @else if (tab() === 'reponer') {
+      <div class="tl__card">
+        <label class="tl__field cp__min">
+          <span>Avisarme cuando queden este número o menos</span>
+          <input class="tl__input" type="number" name="minimum" min="0" max="999" inputmode="numeric" [value]="minimum()" (change)="setMinimum($event)" />
+        </label>
+        <p class="tl__sub">Cuenta lo que ya pediste a proveedores y todavía no llega. Solo piezas de inventario propio y activas.</p>
+      </div>
+
+      @if (restock().length === 0) {
+        <p class="tl__empty">Nada por reponer con ese mínimo. Todo lo que tiene inventario propio está por encima de {{ minimum() }}.</p>
+      }
+
+      <ul class="tl__list">
+        @for (r of restock(); track r.partId + '-' + r.variantId) {
+          <li class="tl__card">
+            <div class="tl__row">
+              <span class="tl__name">{{ r.name }}</span>
+              <span class="tl__badge" [class.tl__badge--bad]="r.stock === 0" [class.tl__badge--hub]="r.stock > 0">{{ r.stock === 0 ? 'Agotado' : 'Quedan ' + r.stock }}</span>
+            </div>
+            <p class="tl__sub">
+              @if (r.onOrder > 0) { Ya pedidas: {{ r.onOrder }} · }
+              Sugerido pedir: {{ r.suggested }}
+              @if (r.lastCost !== null) { · Último costo RD$ {{ r.lastCost | number:'1.2-2' }} }
+            </p>
+            <div class="tl__actions"><button type="button" class="tl__btn" (click)="orderRestock(r)">Pedir {{ r.suggested }}</button></div>
           </li>
         }
       </ul>
