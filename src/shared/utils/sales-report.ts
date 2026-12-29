@@ -2,6 +2,7 @@ import { AdminOrderModel } from '../models/admin-order.model';
 import { Purchase } from '../models/purchase.model';
 import { DateRange, inRange } from './finance-summary';
 import { round2 } from './document-totals';
+import { buildWaLink } from './whatsapp';
 
 /** Un pedido cuenta como venta cuando su pago ya se confirmó: de "Pagado" en adelante. Cancelado y pendiente de pago no. */
 const SOLD = new Set(['paid', 'preparing', 'shipped', 'ready_for_pickup', 'delivered']);
@@ -106,4 +107,38 @@ export function marginEstimate(products: readonly ProductSales[]): MarginEstimat
     }
   }
   return { profit: round2(profit), coverage: units ? known / units : 0 };
+}
+
+export interface UnpaidOrder {
+  order: AdminOrderModel;
+  /** Días enteros desde que se hizo el pedido (0 si es de hoy). */
+  days: number;
+}
+
+/** Los pedidos que esperan pago, el más viejo primero: a quién hay que escribirle antes. `today` es `YYYY-MM-DD`. */
+export function unpaidOrders(orders: readonly AdminOrderModel[], today: string): UnpaidOrder[] {
+  const [y, m, d] = today.split('-').map(Number);
+  const startOfToday = new Date(y, m - 1, d).getTime();
+  return orders
+    .filter((o) => UNPAID.has(o.status))
+    .map((order) => {
+      const created = new Date(order.createdAt.getFullYear(), order.createdAt.getMonth(), order.createdAt.getDate()).getTime();
+      return { order, days: Math.max(0, Math.round((startOfToday - created) / 86_400_000)) };
+    })
+    .sort((a, b) => b.days - a.days || a.order.orderNumber - b.order.orderNumber);
+}
+
+const money = (n: number): string => `RD$ ${n.toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** El recordatorio para quien hizo un pedido y no ha pagado. `orderUrl` es `/pedido/:id`, donde puede subir el comprobante. */
+export function unpaidReminderMessage(order: Pick<AdminOrderModel, 'fullName' | 'orderNumber' | 'total'>, businessName: string, orderUrl: string): string {
+  const first = order.fullName.trim().split(/\s+/)[0] ?? '';
+  const hello = first ? `Hola ${first}, ` : 'Hola, ';
+  const link = orderUrl ? ` Aquí puedes ver los datos de pago y subir tu comprobante: ${orderUrl}` : '';
+  return `${hello}te escribimos de ${businessName}. Tu pedido #${order.orderNumber} por ${money(order.total)} sigue esperando el pago.${link} Si tienes alguna duda, respóndenos por aquí. ¡Gracias!`;
+}
+
+/** Enlace a WhatsApp con el recordatorio de pago, o cadena vacía si el pedido no trae teléfono. */
+export function unpaidReminderLink(order: Pick<AdminOrderModel, 'fullName' | 'orderNumber' | 'total' | 'contactPhone'>, businessName: string, orderUrl: string): string {
+  return buildWaLink(order.contactPhone ?? '', unpaidReminderMessage(order, businessName, orderUrl));
 }

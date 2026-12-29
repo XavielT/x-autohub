@@ -1,6 +1,6 @@
 import { AdminOrderModel } from '../models/admin-order.model';
 import { Purchase } from '../models/purchase.model';
-import { awaitingPayment, isSale, lastCosts, marginEstimate, salesSummary, saleDate, topProducts } from './sales-report';
+import { awaitingPayment, isSale, lastCosts, marginEstimate, salesSummary, saleDate, topProducts, unpaidOrders, unpaidReminderLink, unpaidReminderMessage } from './sales-report';
 
 const order = (over: Partial<AdminOrderModel>): AdminOrderModel =>
   ({
@@ -58,5 +58,30 @@ describe('sales-report', () => {
     ]);
     expect(m).toEqual({ profit: 600, coverage: 0.75 });
     expect(marginEstimate([])).toEqual({ profit: 0, coverage: 0 });
+  });
+
+  it('los pedidos sin pagar salen del más viejo al más nuevo, con sus días', () => {
+    const rows = unpaidOrders(
+      [
+        order({ id: 'a', orderNumber: 2, status: 'awaiting_payment', createdAt: new Date(2026, 11, 28, 23, 0) }),
+        order({ id: 'b', orderNumber: 1, status: 'pending', createdAt: new Date(2026, 11, 20, 8, 0) }),
+        order({ id: 'c', orderNumber: 3, status: 'paid' }),
+        order({ id: 'd', orderNumber: 4, status: 'cancelled' }),
+      ],
+      '2026-12-29',
+    );
+    expect(rows.map((r) => [r.order.id, r.days])).toEqual([['b', 9], ['a', 1]]);
+    expect(unpaidOrders([order({ status: 'awaiting_payment', createdAt: new Date(2027, 0, 5) })], '2026-12-29')[0].days).toBe(0);
+  });
+
+  it('el recordatorio nombra el pedido, el monto y el enlace; sin teléfono no hay enlace', () => {
+    const o = { fullName: 'María Pérez', orderNumber: 1042, total: 2450, contactPhone: '8095550134' };
+    const msg = unpaidReminderMessage(o, 'X AutoHub', 'https://xautohubrd.com/pedido/abc');
+    expect(msg).toContain('Hola María');
+    expect(msg).toContain('#1042');
+    expect(msg).toContain('2,450.00');
+    expect(msg).toContain('https://xautohubrd.com/pedido/abc');
+    expect(unpaidReminderLink(o, 'X AutoHub', '')).toContain('wa.me/18095550134');
+    expect(unpaidReminderLink({ ...o, contactPhone: undefined }, 'X AutoHub', '')).toBe('');
   });
 });

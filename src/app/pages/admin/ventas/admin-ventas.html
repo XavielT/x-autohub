@@ -53,6 +53,26 @@
       </p>
     }
 
+    @if (unpaid().length > 0) {
+      <h3 class="tl__name">Pedidos esperando pago</h3>
+      <ul class="tl__list">
+        @for (u of unpaid(); track u.order.id) {
+          <li class="tl__card">
+            <div class="tl__row">
+              <span class="tl__name">#{{ u.order.orderNumber }} · {{ u.order.fullName }}</span>
+              <strong>RD$ {{ u.order.total | number:'1.0-0' }}</strong>
+            </div>
+            <p class="tl__sub">{{ u.days === 0 ? 'Hecho hoy' : 'Hace ' + u.days + (u.days === 1 ? ' día' : ' días') }}@if (!u.order.contactPhone) { · Sin teléfono }</p>
+            <div class="tl__actions">
+              @if (reminderLink(u); as link) {
+                <a class="tl__btn tl__btn--ghost" [href]="link" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Recordar el pago del pedido ' + u.order.orderNumber + ' por WhatsApp'">Recordar por WhatsApp</a>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+
     <h3 class="tl__name">Lo más vendido</h3>
     @if (products().length === 0) {
       <p class="tl__empty">No hay ventas en este período.</p>

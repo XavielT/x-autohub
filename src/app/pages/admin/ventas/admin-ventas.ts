@@ -2,13 +2,14 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { DecimalPipe } from '@angular/common';
 import { catchError, forkJoin, of } from 'rxjs';
 import { AdminService } from '../../../../shared/services/admin.service';
+import { SiteSettingsService } from '../../../../shared/services/site-settings.service';
 import { PurchaseService } from '../../../../shared/services/purchase.service';
 import { Skeleton } from '../../../../shared/ui/skeleton/skeleton';
 import { AdminOrderModel } from '../../../../shared/models/admin-order.model';
 import { Purchase } from '../../../../shared/models/purchase.model';
 import { todayIso } from '../../../../shared/utils/document-totals';
 import { PERIODS, PERIOD_LABELS, PeriodId, percentChange, periodRange, previousRange } from '../../../../shared/utils/finance-summary';
-import { awaitingPayment, lastCosts, marginEstimate, salesSummary, topProducts } from '../../../../shared/utils/sales-report';
+import { UnpaidOrder, awaitingPayment, lastCosts, marginEstimate, salesSummary, topProducts, unpaidOrders, unpaidReminderLink } from '../../../../shared/utils/sales-report';
 
 /**
  * Ventas de la tienda en línea (`/admin/ventas`): lo vendido en un período, el ticket promedio, lo más vendido y un margen
@@ -25,6 +26,7 @@ import { awaitingPayment, lastCosts, marginEstimate, salesSummary, topProducts }
 export class AdminVentas implements OnInit {
   private readonly admin = inject(AdminService);
   private readonly purchasesApi = inject(PurchaseService);
+  private readonly settings = inject(SiteSettingsService);
 
   readonly periods = PERIODS;
   readonly periodLabels = PERIOD_LABELS;
@@ -35,6 +37,7 @@ export class AdminVentas implements OnInit {
   readonly loadError = signal(false);
   readonly orders = signal<AdminOrderModel[]>([]);
   readonly purchases = signal<Purchase[]>([]);
+  private readonly businessName = signal('');
 
   readonly range = computed(() => periodRange(this.period(), this.today));
   readonly summary = computed(() => salesSummary(this.orders(), this.range()));
@@ -48,11 +51,20 @@ export class AdminVentas implements OnInit {
     return prev ? percentChange(this.summary().revenue, prev.revenue) : null;
   });
   readonly waiting = computed(() => awaitingPayment(this.orders()));
+  /** Los pedidos sin pagar, el más viejo primero. */
+  readonly unpaid = computed(() => unpaidOrders(this.orders(), this.today));
   readonly products = computed(() => topProducts(this.orders(), this.range(), lastCosts(this.purchases()), 10));
   readonly margin = computed(() => marginEstimate(this.products()));
 
   ngOnInit(): void {
     this.load();
+    this.settings.getBusinessProfile().subscribe({ next: (p) => this.businessName.set(p.legalName), error: () => undefined });
+  }
+
+  /** El enlace de WhatsApp con el recordatorio de pago; vacío si el pedido no trae teléfono. */
+  reminderLink(row: UnpaidOrder): string {
+    const origin = typeof location === 'undefined' ? '' : location.origin;
+    return unpaidReminderLink(row.order, this.businessName() || 'X AutoHub', origin ? `${origin}/pedido/${row.order.id}` : '');
   }
 
   load(): void {
