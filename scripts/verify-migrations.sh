@@ -3759,6 +3759,32 @@ apply supabase/migrations/0075_document_workflow_guards.sql upgrade
 apply supabase/migrations/0075_document_workflow_guards.sql upgrade
 echo "   (aplicada dos veces)"
 
+echo "→ Minimo de stock por pieza: solo admin, uno por pieza u opcion y se va con la pieza (migracion 0076)"
+scalar "delete from stock_minimums;" >/dev/null
+SM_PART=$(scalar "insert into hub_parts (name, brand, img_url, price) values ('ZZ minimo', 'x', 'x.jpg', 1) returning id;")
+SM_VAR=$(scalar "insert into product_variants (product_id, name, stock) values ($SM_PART, 'Negro', 2) returning id;")
+check "anon no lee los minimos" "ERROR:  permission denied for table stock_minimums" "$(as_anon "select count(*) from stock_minimums;")"
+check "un usuario normal ve cero" "0" "$(as_user "$USER_A" "select count(*) from stock_minimums;")"
+check "y no puede poner uno" "ERROR:  new row violates row-level security policy for table \"stock_minimums\"" "$(as_user "$USER_A" "insert into stock_minimums (part_id, minimum) values ($SM_PART, 5);")"
+check "el admin pone el minimo de una pieza" "5" "$(as_user "$ADMIN" "insert into stock_minimums (part_id, minimum) values ($SM_PART, 5) returning minimum;")"
+check "y el de una opcion" "8" "$(as_user "$ADMIN" "insert into stock_minimums (part_id, variant_id, minimum) values ($SM_PART, $SM_VAR, 8) returning minimum;")"
+check "la misma pieza no se repite" "ERROR:  duplicate key value violates unique constraint \"stock_minimums_one_per_line\"" "$(as_user "$ADMIN" "insert into stock_minimums (part_id, minimum) values ($SM_PART, 1);")"
+check "ni la misma opcion" "ERROR:  duplicate key value violates unique constraint \"stock_minimums_one_per_line\"" "$(as_user "$ADMIN" "insert into stock_minimums (part_id, variant_id, minimum) values ($SM_PART, $SM_VAR, 1);")"
+check "un minimo negativo se rechaza" "ERROR:  new row for relation \"stock_minimums\" violates check constraint \"stock_minimums_minimum_check\"" "$(as_user "$ADMIN" "update stock_minimums set minimum = -1 where variant_id is null;")"
+check "uno de cero vale (avisar solo al agotarse)" "0" "$(as_user "$ADMIN" "update stock_minimums set minimum = 0 where variant_id is null returning minimum;")"
+check "quien lo cambio queda anotado" "t" "$(as_user "$ADMIN" "select updated_by = '$ADMIN' from stock_minimums where variant_id is null;")"
+check "un usuario normal no edita ni borra (cero filas)" "0|0" "$(as_user "$USER_A" "with u as (update stock_minimums set minimum = 1 returning 1), d as (delete from stock_minimums returning 1) select (select count(*) from u) || '|' || (select count(*) from d);")"
+check "poner o cambiar un minimo no marca el sitio para republicar" "false" "$RB_RESET update stock_minimums set minimum = 2 where variant_id is null; $RB_DIRTY"
+scalar "delete from hub_parts where id = $SM_PART;" >/dev/null
+check "borrar la pieza se lleva sus minimos y los de sus opciones" "0" "select count(*) from stock_minimums;"
+apply supabase/migrations/0076_stock_minimums.sql
+check "repetir la migracion no duplica ni pierde nada" "0" "select count(*) from stock_minimums;"
+
+echo "→ Camino de actualizacion de la 0076"
+apply supabase/migrations/0076_stock_minimums.sql upgrade
+apply supabase/migrations/0076_stock_minimums.sql upgrade
+echo "   (aplicada dos veces)"
+
 # --- Resumen ------------------------------------------------------------------
 
 echo

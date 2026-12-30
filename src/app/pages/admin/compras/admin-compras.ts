@@ -20,7 +20,8 @@ import {
 } from '../../../../shared/models/purchase.model';
 import { PAYMENT_METHODS } from '../../../../shared/utils/document-payments';
 import { todayIso } from '../../../../shared/utils/document-totals';
-import { DEFAULT_RESTOCK_MINIMUM, RestockItem, restockList } from '../../../../shared/utils/restock';
+import { StockMinimumService } from '../../../../shared/services/stock-minimum.service';
+import { DEFAULT_RESTOCK_MINIMUM, MinimumRow, RestockItem, StockMinimum, minimumRows, restockList } from '../../../../shared/utils/restock';
 import { stockValue } from '../../../../shared/utils/stock-value';
 import { filledItems, isPayable, isReceivable, payableTotal, purchaseTotal, stockUnits } from '../../../../shared/utils/purchase-rules';
 
@@ -58,6 +59,7 @@ export class AdminCompras implements OnInit {
   private readonly purchasesApi = inject(PurchaseService);
   private readonly suppliersApi = inject(SupplierService);
   private readonly productsApi = inject(ProductService);
+  private readonly minimumsApi = inject(StockMinimumService);
   private readonly toast = inject(ToastService);
 
   readonly statuses = PURCHASE_STATUSES;
@@ -76,6 +78,10 @@ export class AdminCompras implements OnInit {
   /** Los productos de la tienda a los que se puede enlazar una línea, y las opciones de los que las tienen. */
   readonly products = signal<ProductModel[]>([]);
   readonly variants = signal<ProductVariantModel[]>([]);
+  /** Los mínimos propios de cada pieza. Es un extra: si no cargan, todo se mide con el mínimo general. */
+  readonly ownMinimums = signal<StockMinimum[]>([]);
+  readonly minimumsOpen = signal(false);
+  readonly minimumRows = computed(() => minimumRows(this.products(), this.variants(), this.ownMinimums()));
   readonly receivingId = signal<string | null>(null);
   /** El stock con el que una pieza entra a "Por reponer"; se recuerda en este navegador. */
   readonly minimum = signal(readMinimum());
@@ -96,7 +102,7 @@ export class AdminCompras implements OnInit {
     return this.purchases().filter((p) => (f === 'porPagar' ? p.expenseId === null && p.status !== 'cancelada' : f === 'pagadas' ? p.expenseId !== null : true));
   });
 
-  readonly restock = computed(() => restockList(this.products(), this.variants(), this.purchases(), this.minimum()));
+  readonly restock = computed(() => restockList(this.products(), this.variants(), this.purchases(), this.minimum(), this.ownMinimums()));
   readonly stockWorth = computed(() => stockValue(this.products(), this.variants(), this.purchases()));
 
   /** El total de lo que se está escribiendo, tal como lo va a calcular la base. */
@@ -111,6 +117,10 @@ export class AdminCompras implements OnInit {
     this.loadError.set(false);
     // El catálogo es un extra: sin él las compras se registran igual, solo que sin enlazar productos.
     const catalog$ = this.productsApi.getAll().pipe(catchError(() => of([] as ProductModel[])));
+    this.minimumsApi
+      .list()
+      .pipe(catchError(() => of([] as StockMinimum[])))
+      .subscribe((list) => this.ownMinimums.set(list));
     forkJoin([this.suppliersApi.list(), this.purchasesApi.list(), catalog$]).subscribe({
       next: ([suppliers, purchases, products]) => {
         this.suppliers.set(suppliers);
@@ -178,6 +188,26 @@ export class AdminCompras implements OnInit {
     } catch {
       // Sin storage el valor vale solo para esta visita.
     }
+  }
+
+  /** Fija (o quita, si se deja vacío) el mínimo propio de una pieza. El cambio se ve al instante y se deshace si la base lo rechaza. */
+  setOwnMinimum(row: MinimumRow, event: Event): void {
+    const raw = (event.target as HTMLInputElement).value.trim();
+    const wanted = raw === '' ? null : Math.floor(Number(raw));
+    if (wanted !== null && (!Number.isFinite(wanted) || wanted < 0 || wanted > 999)) {
+      this.toast.show('El mínimo es un número entero de 0 a 999.', 'error');
+      (event.target as HTMLInputElement).value = row.own === null ? '' : String(row.own);
+      return;
+    }
+    const before = this.ownMinimums();
+    const rest = before.filter((m) => !(m.partId === row.partId && m.variantId === row.variantId));
+    this.ownMinimums.set(wanted === null ? rest : [...rest, { partId: row.partId, variantId: row.variantId, minimum: wanted }]);
+    this.minimumsApi.set(row.partId, row.variantId, wanted).subscribe({
+      error: (error: Error) => {
+        this.ownMinimums.set(before);
+        this.toast.show(error.message, 'error');
+      },
+    });
   }
 
   /** Arma una línea de compra con la pieza y la cantidad sugerida; si ya hay una compra abierta, la agrega ahí. */

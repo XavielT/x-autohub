@@ -186,6 +186,16 @@ export type PurchaseRow = {
   updated_at: string;
 }
 
+/** Mínimo de stock propio de una pieza o de una opción (migración 0076). Solo un admin lee y escribe. */
+export type StockMinimumRow = {
+  id: number;
+  part_id: number;
+  variant_id: number | null;
+  minimum: number;
+  updated_by: string | null;
+  updated_at: string;
+}
+
 /** Meta mensual de cobros (`income`) o presupuesto de una categoría de gasto (migración 0072). Solo un admin lee y escribe. */
 export type FinanceTargetRow = {
   key: 'income' | BusinessExpenseRow['category'];
@@ -1416,6 +1426,13 @@ export type Database = {
         Row: PurchaseRow;
         Insert: Insert<PurchaseRow, 'supplier_id' | 'items'>;
         Update: Partial<PurchaseRow>;
+        Relationships: [];
+      };
+      /** Mínimo de stock por pieza u opción (0076). Solo admin. */
+      stock_minimums: {
+        Row: StockMinimumRow;
+        Insert: Insert<StockMinimumRow, 'part_id' | 'minimum'>;
+        Update: Partial<StockMinimumRow>;
         Relationships: [];
       };
       /** Metas y presupuestos de Finanzas (0072). Solo admin. */

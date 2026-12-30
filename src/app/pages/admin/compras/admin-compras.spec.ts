@@ -209,6 +209,21 @@ describe('AdminCompras', () => {
       expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('ya está'), 'error');
     });
 
+    it('el mínimo propio de una pieza manda sobre el general y se quita dejándolo vacío', async () => {
+      const { c } = await montar();
+      const row = c.minimumRows()[0];
+
+      c.setOwnMinimum(row, { target: { value: '500' } } as unknown as Event);
+      expect(c.restock().find((r) => r.partId === row.partId && r.variantId === row.variantId)).toMatchObject({ minimum: 500, ownMinimum: true });
+
+      c.setOwnMinimum(c.minimumRows().find((r) => r.partId === row.partId && r.variantId === row.variantId)!, { target: { value: '' } } as unknown as Event);
+      expect(c.ownMinimums()).toEqual([]);
+
+      c.setOwnMinimum(row, { target: { value: '5000', } } as unknown as Event);
+      expect(toast.show).toHaveBeenCalledWith('El mínimo es un número entero de 0 a 999.', 'error');
+      expect(c.ownMinimums()).toEqual([]);
+    });
+
     it('sin proveedores manda a crear uno, y el mínimo se recuerda', async () => {
       const { c } = await montar();
       c.orderRestock(c.restock()[0]);

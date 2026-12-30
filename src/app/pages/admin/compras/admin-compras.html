@@ -174,7 +174,24 @@
           <span>Avisarme cuando queden este número o menos</span>
           <input class="tl__input" type="number" name="minimum" min="0" max="999" inputmode="numeric" [value]="minimum()" (change)="setMinimum($event)" />
         </label>
-        <p class="tl__sub">Cuenta lo que ya pediste a proveedores y todavía no llega. Solo piezas de inventario propio y activas.</p>
+        <p class="tl__sub">Cuenta lo que ya pediste a proveedores y todavía no llega. Solo piezas de inventario propio y activas. Cada pieza puede tener su propio mínimo.</p>
+        <button type="button" class="tl__btn tl__btn--ghost tl__btn--small" [attr.aria-expanded]="minimumsOpen()" (click)="minimumsOpen.set(!minimumsOpen())">
+          {{ minimumsOpen() ? 'Ocultar los mínimos por pieza' : 'Mínimo por pieza' }}
+        </button>
+        @if (minimumsOpen()) {
+          <ul class="tl__list cp__minimums" aria-label="Mínimo de cada pieza">
+            @for (m of minimumRows(); track m.partId + '-' + m.variantId) {
+              <li class="cp__minimum">
+                <span class="tl__name">{{ m.name }} <small class="tl__muted">· hay {{ m.stock }}</small></span>
+                <input class="tl__input" type="number" min="0" max="999" inputmode="numeric" [attr.aria-label]="'Mínimo de ' + m.name" [placeholder]="'General (' + minimum() + ')'"
+                       [value]="m.own ?? ''" (change)="setOwnMinimum(m, $event)" />
+              </li>
+            } @empty {
+              <li class="tl__empty">No hay piezas con inventario propio.</li>
+            }
+          </ul>
+          <p class="tl__sub">Déjalo vacío para que la pieza use el mínimo general.</p>
+        }
       </div>
 
       @if (restock().length === 0) {
@@ -189,6 +206,7 @@
               <span class="tl__badge" [class.tl__badge--bad]="r.stock === 0" [class.tl__badge--hub]="r.stock > 0">{{ r.stock === 0 ? 'Agotado' : 'Quedan ' + r.stock }}</span>
             </div>
             <p class="tl__sub">
+              Mínimo {{ r.minimum }}@if (r.ownMinimum) { (propio) } ·
               @if (r.onOrder > 0) { Ya pedidas: {{ r.onOrder }} · }
               Sugerido pedir: {{ r.suggested }}
               @if (r.lastCost !== null) { · Último costo RD$ {{ r.lastCost | number:'1.2-2' }} }

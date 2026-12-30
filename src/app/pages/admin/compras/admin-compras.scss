@@ -10,3 +10,6 @@
 .cp__line-desc { grid-column: 1 / -1; }
 .cp__pay-method { min-width: 160px; }
 .cp__min { max-width: 320px; }
+.cp__minimums { max-height: 360px; overflow-y: auto; margin-top: 8px; }
+.cp__minimum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.25)); }
+.cp__minimum input { width: 130px; }

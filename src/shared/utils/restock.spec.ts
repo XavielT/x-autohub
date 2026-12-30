@@ -1,6 +1,6 @@
 import { ProductModel, ProductVariantModel } from '../models/product.model';
 import { Purchase } from '../models/purchase.model';
-import { restockList } from './restock';
+import { minimumRows, restockList } from './restock';
 
 const product = (over: Partial<ProductModel>): ProductModel => ({ id: 1, name: 'Pastillas', stock: 1, fulfillment: 'stock', hasVariants: false, isActive: true, ...over }) as ProductModel;
 const variant = (over: Partial<ProductVariantModel>): ProductVariantModel => ({ id: 10, productId: 2, name: 'Negro', stock: 0, isActive: true, sortOrder: 0, ...over }) as ProductVariantModel;
@@ -50,5 +50,40 @@ describe('restockList', () => {
     const recent = purchase({ id: 'b', date: '2026-12-01', status: 'recibida', items: [{ description: 'x', quantity: 1, unitCost: 70, partId: 1 }] });
     expect(restockList([product({ stock: 0 })], [], [old, recent], 3)[0].lastCost).toBe(70);
     expect(restockList([product({ stock: 0 })], [], [], 3)[0].lastCost).toBeNull();
+  });
+});
+
+describe('restockList con mínimo propio', () => {
+  it('una pieza con mínimo propio se mide con el suyo y no con el general', () => {
+    const rows = restockList([product({ id: 1, name: 'Filtro', stock: 8 }), product({ id: 2, name: 'Parachoques', stock: 8 })], [], [], 3, [{ partId: 1, variantId: null, minimum: 10 }]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: 'Filtro', minimum: 10, ownMinimum: true, suggested: 12 });
+  });
+
+  it('un mínimo propio más bajo que el general la deja fuera aunque el general la listaría', () => {
+    const rows = restockList([product({ id: 1, stock: 2 })], [], [], 3, [{ partId: 1, variantId: null, minimum: 0 }]);
+    expect(rows).toEqual([]);
+  });
+
+  it('con opciones el mínimo es de la opción, no del producto', () => {
+    const rows = restockList(
+      [product({ id: 2, name: 'Alfombra', hasVariants: true })],
+      [variant({ id: 10, name: 'Negro', stock: 4 }), variant({ id: 11, name: 'Gris', stock: 4 })],
+      [],
+      3,
+      [{ partId: 2, variantId: 10, minimum: 6 }],
+    );
+    expect(rows.map((r) => [r.name, r.ownMinimum])).toEqual([['Alfombra (Negro)', true]]);
+  });
+});
+
+describe('minimumRows', () => {
+  it('lista todas las piezas de inventario propio por nombre, con su mínimo propio o nada', () => {
+    const rows = minimumRows(
+      [product({ id: 1, name: 'Zeta', stock: 5 }), product({ id: 2, name: 'Alfa', stock: 1 }), product({ id: 3, name: 'Servicio', fulfillment: 'on_request' as never })],
+      [],
+      [{ partId: 1, variantId: null, minimum: 7 }],
+    );
+    expect(rows.map((r) => [r.name, r.own])).toEqual([['Alfa', null], ['Zeta', 7]]);
   });
 });
