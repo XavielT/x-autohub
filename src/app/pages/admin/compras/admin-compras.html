@@ -13,6 +13,7 @@
     <div class="tl__chips" role="group" aria-label="Sección">
       <button type="button" class="tl__chip" [class.is-active]="tab() === 'compras'" [attr.aria-pressed]="tab() === 'compras'" (click)="tab.set('compras')">Compras</button>
       <button type="button" class="tl__chip" [class.is-active]="tab() === 'reponer'" [attr.aria-pressed]="tab() === 'reponer'" (click)="tab.set('reponer')">Por reponer@if (restock().length) { ({{ restock().length }}) }</button>
+      <button type="button" class="tl__chip" [class.is-active]="tab() === 'valor'" [attr.aria-pressed]="tab() === 'valor'" (click)="tab.set('valor')">Valor del stock</button>
       <button type="button" class="tl__chip" [class.is-active]="tab() === 'proveedores'" [attr.aria-pressed]="tab() === 'proveedores'" (click)="tab.set('proveedores')">Proveedores</button>
     </div>
 
@@ -193,6 +194,36 @@
               @if (r.lastCost !== null) { · Último costo RD$ {{ r.lastCost | number:'1.2-2' }} }
             </p>
             <div class="tl__actions"><button type="button" class="tl__btn" (click)="orderRestock(r)">Pedir {{ r.suggested }}</button></div>
+          </li>
+        }
+      </ul>
+    } @else if (tab() === 'valor') {
+      @let w = stockWorth();
+      <div class="tl__card cp__kpi">
+        <span class="tl__sub">Invertido en lo que tienes en inventario</span>
+        <strong class="cp__kpi-value">RD$ {{ w.costValue | number:'1.0-0' }}</strong>
+        <span class="tl__sub">{{ w.units }} unidades. Valdrían RD$ {{ w.retailValue | number:'1.0-0' }} al precio de venta de hoy.</span>
+        @if (w.partsWithoutCost > 0) {
+          <span class="tl__sub">{{ w.partsWithoutCost }} {{ w.partsWithoutCost === 1 ? 'pieza' : 'piezas' }} ({{ w.unitsWithoutCost }} unidades) sin costo conocido: no están en la cifra de arriba. Se llena al registrar una compra de esa pieza.</span>
+        }
+      </div>
+
+      @if (w.rows.length === 0) {
+        <p class="tl__empty">No hay piezas con existencias en inventario propio.</p>
+      }
+
+      <ul class="tl__list">
+        @for (r of w.rows; track r.partId) {
+          <li class="tl__card">
+            <div class="tl__row">
+              <span class="tl__name">{{ r.name }}</span>
+              @if (r.costValue !== null) { <strong>RD$ {{ r.costValue | number:'1.0-0' }}</strong> } @else { <span class="tl__badge tl__badge--hub">Sin costo</span> }
+            </div>
+            <p class="tl__sub">
+              {{ r.units }} {{ r.units === 1 ? 'unidad' : 'unidades' }}
+              @if (r.unitCost !== null) { · Costo RD$ {{ r.unitCost | number:'1.2-2' }} c/u }
+              · A la venta RD$ {{ r.retailValue | number:'1.0-0' }}
+            </p>
           </li>
         }
       </ul>

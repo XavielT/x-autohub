@@ -168,6 +168,18 @@ describe('AdminCompras', () => {
     ).rejects.toThrow(/usa «Recibir»/);
   });
 
+  describe('valor del stock', () => {
+    it('la pestaña muestra lo invertido y las piezas sin costo', async () => {
+      const { c, fixture, el } = await montar();
+      c.tab.set('valor');
+      fixture.detectChanges();
+
+      expect(c.stockWorth().units).toBeGreaterThan(0);
+      expect(el.textContent).toContain('Invertido en lo que tienes en inventario');
+      expect(el.textContent).toContain('sin costo conocido');
+    });
+  });
+
   describe('por reponer', () => {
     it('lista lo que está por debajo del mínimo y "Pedir" arma una compra con esa pieza', async () => {
       await mkSupplier();

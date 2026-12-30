@@ -21,9 +21,10 @@ import {
 import { PAYMENT_METHODS } from '../../../../shared/utils/document-payments';
 import { todayIso } from '../../../../shared/utils/document-totals';
 import { DEFAULT_RESTOCK_MINIMUM, RestockItem, restockList } from '../../../../shared/utils/restock';
+import { stockValue } from '../../../../shared/utils/stock-value';
 import { filledItems, isPayable, isReceivable, payableTotal, purchaseTotal, stockUnits } from '../../../../shared/utils/purchase-rules';
 
-type Tab = 'compras' | 'reponer' | 'proveedores';
+type Tab = 'compras' | 'reponer' | 'valor' | 'proveedores';
 
 const MINIMUM_KEY = 'x-autohub.restockMinimum';
 type Filter = 'todas' | 'porPagar' | 'pagadas';
@@ -96,6 +97,7 @@ export class AdminCompras implements OnInit {
   });
 
   readonly restock = computed(() => restockList(this.products(), this.variants(), this.purchases(), this.minimum()));
+  readonly stockWorth = computed(() => stockValue(this.products(), this.variants(), this.purchases()));
 
   /** El total de lo que se está escribiendo, tal como lo va a calcular la base. */
   readonly draftTotal = computed(() => purchaseTotal(filledItems(this.purchaseDraft()?.items ?? [])));
