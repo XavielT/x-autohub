@@ -20,7 +20,7 @@ import { computeTotals, documentCode, round2, todayIso } from '../utils/document
 import { newLineUid, validateDraft } from '../utils/document-templates';
 import { cleanExtraVehicles } from '../utils/document-vehicles';
 import { pickedFields } from './business-customer.service';
-import { newPaymentId, sortedPayments, statusForBalance, sumPayments, validatePayment } from '../utils/document-payments';
+import { invoiceStatusProblem, newPaymentId, settleStatus, sortedPayments, statusForBalance, sumPayments, validatePayment } from '../utils/document-payments';
 
 /** Una sola cadena literal: ver `PRODUCT_COLUMNS` en `product.service.ts`. */
 const DOCUMENT_COLUMNS =
@@ -156,9 +156,20 @@ export class BusinessDocumentService {
     const invalid = validateDraft(draft);
     if (invalid) return throwError(() => new Error(invalid));
 
+    // El estado de una factura sale de su saldo: una "Pagada" a la que se le subió el total vuelve a Emitida, y una Emitida ya
+    // saldada pasa a Pagada. Lo único que se rechaza es un borrador con cobros (la base lo exige igual, 0075).
+    let status = draft.status;
+    if (draft.kind === 'factura') {
+      const paidNow = sumPayments(draft.payments);
+      const { total } = computeTotals({ ...draft, items: draft.items.filter((i) => i.description.trim()), paid: paidNow });
+      const problem = status === 'borrador' ? invoiceStatusProblem(status, total, paidNow, draft.payments.length) : null;
+      if (problem) return throwError(() => new Error(problem));
+      status = settleStatus(status, total, paidNow);
+    }
+
     const fields = {
       template: draft.template,
-      status: draft.status,
+      status,
       customer_name: draft.customerName.trim(),
       customer_phone: draft.customerPhone.trim(),
       customer_email: draft.customerEmail.trim(),
@@ -197,6 +208,7 @@ export class BusinessDocumentService {
       const now = new Date();
       const saved: BusinessDocument = {
         ...draft,
+        status,
         id: previous?.id ?? `mock-${Date.now().toString(36)}`,
         kind: previous?.kind ?? draft.kind,
         number,
@@ -227,14 +239,27 @@ export class BusinessDocumentService {
 
     return from(request).pipe(
       map((res) => {
-        if (res.error) throw new Error(translateDbError(res.error));
+        if (res.error) {
+          if (res.error.code === '23505' && /one_live_invoice_per_quote/.test(res.error.message ?? '')) {
+            throw new Error('Esa cotización ya tiene su factura. Ábrela desde la lista en vez de crear otra.');
+          }
+          throw new Error(translateDbError(res.error));
+        }
         return toBusinessDocument(res.data);
       }),
     );
   }
 
   /** Cambia solo el estado (por ejemplo, marcar una factura como pagada) sin abrir el formulario. */
-  setStatus(doc: BusinessDocument, status: DocumentStatus): Observable<void> {
+  setStatus(doc: BusinessDocument, wanted: DocumentStatus): Observable<void> {
+    // "Pagada" y "Emitida" siguen al saldo (ver `settleStatus`); un borrador no tiene cobros.
+    let status = wanted;
+    if (doc.kind === 'factura') {
+      const problem = invoiceStatusProblem(wanted, doc.total, doc.paid, doc.payments.length);
+      if (problem) return throwError(() => new Error(problem));
+      status = settleStatus(wanted, doc.total, doc.paid);
+    }
+
     if (this.supabase.shouldUseMockData()) {
       this.writeMock(this.readMock().map((d) => (d.id === doc.id ? { ...d, status, updatedAt: new Date() } : d)));
       return of(undefined);

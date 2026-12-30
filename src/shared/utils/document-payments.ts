@@ -47,6 +47,21 @@ export function statusForBalance(status: DocumentStatus, balance: number): Docum
   return status;
 }
 
+/**
+ * El estado de una factura ya emitida según su saldo, solo si tiene total (una factura en cero no se "salda"). Es la misma regla
+ * que aplica la base (0075): una Emitida cobrada por completo pasa a Pagada, y una Pagada con saldo vuelve a Emitida.
+ */
+export function settleStatus(status: DocumentStatus, total: number, paid: number): DocumentStatus {
+  return total > 0 ? statusForBalance(status, round2(total - paid)) : status;
+}
+
+/** Lo que impide ponerle este estado a una factura con esos cobros, o `null` si se puede. Lo repite la base (0075). */
+export function invoiceStatusProblem(status: DocumentStatus, total: number, paid: number, paymentCount: number): string | null {
+  if (status === 'borrador' && paymentCount > 0) return 'Una factura con cobros no puede volver a borrador: quita primero los abonos.';
+  if (status === 'pagada' && total > 0 && round2(total - paid) > 0) return 'Una factura pasa a Pagada cuando está cobrada por completo: registra el abono.';
+  return null;
+}
+
 /** La fecha del último abono (`YYYY-MM-DD`): el día en que se terminó de pagar, cuando el saldo es cero. */
 export function lastPaymentDate(payments: readonly DocumentPayment[]): string | null {
   const dates = payments.map((p) => p.date).filter((d) => ISO_DATE.test(d));

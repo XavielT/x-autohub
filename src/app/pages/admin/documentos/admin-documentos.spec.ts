@@ -85,9 +85,10 @@ describe('AdminDocumentos (/admin/documentos)', () => {
     });
 
     it('una factura que quedó "Pagada" sin abonos sigue saliendo por cobrar y se puede cobrar', async () => {
-      const doc = await factura('Ana');
-      await firstValueFrom(TestBed.inject(BusinessDocumentService).setStatus(doc, 'pagada'));
+      await factura('Ana');
       const { c } = await montar();
+      // Un dato heredado de cuando "Pagada" se podía escribir a mano (ya no se puede, ni en la app ni en la base).
+      c.documents.update((list) => list.map((d) => ({ ...d, status: 'pagada' as const })));
 
       expect(c.receivable()).toEqual({ count: 1, total: 3000 });
       expect(c.paidCount()).toBe(0);
@@ -130,6 +131,51 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       await vi.waitFor(() => expect(c.receivable().count).toBe(1));
       fixture.detectChanges();
       expect(c.invoiceStateText(c.documents().find((d) => d.id === invoice.id)!)).toContain('pendiente RD$ 50,000.00');
+    });
+
+    it('"Pasar a factura" desde una cotización que ya tiene la suya abre esa en vez de duplicarla', async () => {
+      const { quote, invoice } = await cotizacionFacturada('emitida');
+      const { c } = await montar();
+
+      c.open(quote);
+      c.switchKind();
+
+      expect(c.saved()?.id).toBe(invoice.id);
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('ya tiene su factura'));
+    });
+
+    it('en el editor, elegir Pagada con saldo se rechaza y el estado no cambia', async () => {
+      const { invoice } = await cotizacionFacturada('emitida');
+      const { c } = await montar();
+
+      c.open(invoice);
+      const event = { target: { value: 'pagada' } } as unknown as Event;
+      c.setStatus(event);
+
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('cobrada por completo'), 'error');
+      expect(c.draft()?.status).toBe('emitida');
+      expect((event.target as HTMLSelectElement).value).toBe('emitida');
+    });
+
+    it('una cotización rechazada o anulada no se factura; una enviada y vencida se avisa', async () => {
+      const svc = TestBed.inject(BusinessDocumentService);
+      const mk = async (status: 'rechazada' | 'enviada', validUntil: string) => {
+        const q = draftFromTemplate('mecanica', 'cotizacion', today);
+        q.customerName = 'Cliente ' + status;
+        q.items[0].description = 'Trabajo';
+        q.items[0].unitPrice = 100;
+        q.status = status;
+        q.validUntil = validUntil;
+        return firstValueFrom(svc.save(q));
+      };
+      const rechazada = await mk('rechazada', addDaysIso(today, 5));
+      const vencida = await mk('enviada', addDaysIso(today, -3));
+      const { c } = await montar();
+
+      expect(c.canInvoice(rechazada)).toBe(false);
+      expect(c.canInvoice(vencida)).toBe(true);
+      expect(c.quoteExpired(vencida)).toBe(true);
+      expect(c.quoteExpired(rechazada)).toBe(false);
     });
 
     it('la factura de una cotización se cobra desde la tarjeta de la cotización', async () => {

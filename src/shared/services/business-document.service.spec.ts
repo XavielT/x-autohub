@@ -122,6 +122,31 @@ describe('BusinessDocumentService (modo simulado)', () => {
       await expect(firstValueFrom(service.addPayment(doc, payment(0)))).rejects.toThrow(/más de cero/);
     });
 
+    it('"Pagada" no se escribe a mano: con saldo se rechaza, y un borrador con cobros tampoco vuelve', async () => {
+      const doc = await issuedInvoice();
+      await expect(firstValueFrom(service.setStatus(doc, 'pagada'))).rejects.toThrow(/cobrada por completo/);
+
+      const partial = await firstValueFrom(service.addPayment(doc, payment(1000)));
+      await expect(firstValueFrom(service.setStatus(partial, 'borrador'))).rejects.toThrow(/quita primero los abonos/);
+      expect((await firstValueFrom(service.list()))[0].status).toBe('emitida');
+    });
+
+    it('al guardar, el estado de una factura sigue a su saldo', async () => {
+      const doc = await issuedInvoice();
+      const done = await firstValueFrom(service.addPayment(doc, payment(3000)));
+      expect(done.status).toBe('pagada');
+
+      // Emitida y ya saldada pasa sola a Pagada (aunque alguien la deje como Emitida).
+      const asEmitida = await firstValueFrom(service.setStatus(done, 'emitida'));
+      expect(asEmitida).toBeUndefined();
+      expect((await firstValueFrom(service.list()))[0].status).toBe('pagada');
+
+      // Si se sube el total de una Pagada, vuelve a Emitida: hay saldo otra vez.
+      const raised = { ...done, items: done.items.map((i) => ({ ...i, unitPrice: 5000 })) };
+      const saved = await firstValueFrom(service.save(raised));
+      expect(saved).toMatchObject({ status: 'emitida', paid: 3000 });
+    });
+
     it('solo se cobra una factura emitida: ni un borrador, ni una cotización, ni una ya saldada', async () => {
       const borrador = await firstValueFrom(service.save(draft('factura')));
       const cotizacion = await firstValueFrom(service.save(draft()));

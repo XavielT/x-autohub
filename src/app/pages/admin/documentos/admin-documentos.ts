@@ -44,6 +44,7 @@ import { addDaysIso, computeTotals, round2, todayIso } from '../../../../shared/
 import { defaultDueDate, overdueDays } from '../../../../shared/utils/document-overdue';
 import {
   PAYMENT_METHODS,
+  invoiceStatusProblem,
   lastPaymentDate,
   newPaymentId,
   sortedPayments,
@@ -860,7 +861,29 @@ export class AdminDocumentos implements OnInit {
   }
 
   setStatus(event: Event): void {
-    this.patch({ status: value(event) as DocumentStatus });
+    const status = value(event) as DocumentStatus;
+    const d = this.draft();
+    const t = this.totals();
+    if (d?.kind === 'factura' && t) {
+      // "Pagada" sale del saldo, y un borrador no tiene cobros: lo que la base rechazaría se dice aquí y el desplegable vuelve atrás.
+      const problem = invoiceStatusProblem(status, t.total, t.paid, d.payments.length);
+      if (problem) {
+        this.toast.show(problem, 'error');
+        (event.target as HTMLSelectElement).value = d.status;
+        return;
+      }
+    }
+    this.patch({ status });
+  }
+
+  /** ¿Es una cotización enviada, sin factura, cuya validez ya pasó? Sirve para avisar que hay que renovarla o darla por perdida. */
+  quoteExpired(doc: BusinessDocument): boolean {
+    return doc.kind === 'cotizacion' && (doc.status === 'enviada' || doc.status === 'borrador') && !!doc.validUntil && doc.validUntil < todayIso() && !this.invoiceOf(doc);
+  }
+
+  /** ¿Se puede facturar esta cotización? No una anulada ni una rechazada: el cliente dijo que no. */
+  canInvoice(doc: BusinessDocument): boolean {
+    return doc.kind === 'cotizacion' && doc.status !== 'anulada' && doc.status !== 'rechazada';
   }
 
   setDiscountType(event: Event): void {
@@ -881,6 +904,13 @@ export class AdminDocumentos implements OnInit {
     if (!d || d.payments.length > 0) return;
     const wasSaved = this.saved();
     const kind: DocumentKind = d.kind === 'factura' ? 'cotizacion' : 'factura';
+    // Una cotización con factura viva no se factura dos veces (la base lo rechaza igual, 0075): se abre la que ya tiene.
+    const existing = kind === 'factura' && wasSaved?.kind === 'cotizacion' ? this.invoiceOf(wasSaved) : null;
+    if (existing) {
+      this.open(existing);
+      this.toast.show(`${wasSaved!.code} ya tiene su factura: ${existing.code}.`);
+      return;
+    }
     const today = todayIso();
     const next: DocumentDraft = {
       ...d,

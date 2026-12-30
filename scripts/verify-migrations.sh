@@ -3464,7 +3464,7 @@ echo "   (aplicada dos veces)"
 
 echo "→ Cobros de las facturas: abonos, paid calculado por la base y traspaso de lo abonado a mano (migracion 0066)"
 scalar "delete from business_documents;" >/dev/null
-check "una factura con dos abonos suma lo cobrado" "1500.00" "$(as_user "$ADMIN" "insert into business_documents (kind, template, customer_name, items, payments) values ('factura', 'venta', 'Cobro Uno', '[{\"quantity\":1,\"unitPrice\":5000,\"description\":\"x\",\"kind\":\"producto\"}]', '[{\"id\":\"a\",\"date\":\"2026-11-01\",\"amount\":1000,\"method\":\"efectivo\",\"note\":\"\"},{\"id\":\"b\",\"date\":\"2026-11-05\",\"amount\":500,\"method\":\"transferencia\",\"note\":\"ref 1\"}]') returning paid;")"
+check "una factura con dos abonos suma lo cobrado" "1500.00" "$(as_user "$ADMIN" "insert into business_documents (kind, template, customer_name, items, payments, status) values ('factura', 'venta', 'Cobro Uno', '[{\"quantity\":1,\"unitPrice\":5000,\"description\":\"x\",\"kind\":\"producto\"}]', '[{\"id\":\"a\",\"date\":\"2026-11-01\",\"amount\":1000,\"method\":\"efectivo\",\"note\":\"\"},{\"id\":\"b\",\"date\":\"2026-11-05\",\"amount\":500,\"method\":\"transferencia\",\"note\":\"ref 1\"}]', 'emitida') returning paid;")"
 check "un paid mandado a mano se pisa con la suma de los abonos" "1500.00" "$(as_user "$ADMIN" "update business_documents set paid = 99999 where customer_name = 'Cobro Uno' returning paid;")"
 check "un abono de cero se rechaza" "ERROR:  Cada abono tiene que ser mayor que cero." "$(as_user "$ADMIN" "update business_documents set payments = '[{\"id\":\"c\",\"date\":\"2026-11-06\",\"amount\":0,\"method\":\"efectivo\",\"note\":\"\"}]' where customer_name = 'Cobro Uno';")"
 check "una cotizacion no se cobra: sus abonos se vacian" "0.00|[]" "$(as_user "$ADMIN" "insert into business_documents (kind, template, customer_name, items, payments) values ('cotizacion', 'general', 'Cobro Dos', '[]', '[{\"id\":\"d\",\"date\":\"2026-11-06\",\"amount\":300,\"method\":\"efectivo\",\"note\":\"\"}]') returning paid || '|' || payments::text;")"
@@ -3735,6 +3735,28 @@ scalar "delete from purchases; delete from suppliers; delete from business_expen
 echo "→ Camino de actualizacion de la 0074"
 apply supabase/migrations/0074_purchase_receive_stock.sql upgrade
 apply supabase/migrations/0074_purchase_receive_stock.sql upgrade
+echo "   (aplicada dos veces)"
+
+echo "→ El flujo cotizacion → factura → cobro, con sus reglas en la base (migracion 0075)"
+scalar "delete from business_documents;" >/dev/null
+ITEM='[{"quantity":1,"unitPrice":1000,"description":"x","kind":"servicio"}]'
+Q1="$(scalar "insert into business_documents (kind, template, customer_name, items, status) values ('cotizacion', 'general', 'Flujo', '$ITEM', 'aceptada') returning id;")"
+check "la primera factura de una cotizacion se crea" "borrador" "$(as_user "$ADMIN" "insert into business_documents (kind, template, customer_name, items, source_id) values ('factura', 'general', 'Flujo', '$ITEM', '$Q1') returning status;")"
+check "una segunda factura viva de la misma cotizacion se rechaza" "ERROR:  duplicate key value violates unique constraint \"business_documents_one_live_invoice_per_quote\"" "$(as_user "$ADMIN" "insert into business_documents (kind, template, customer_name, items, source_id) values ('factura', 'general', 'Flujo', '$ITEM', '$Q1');")"
+check "anulada la primera, la cotizacion se puede volver a facturar" "borrador" "$(as_user "$ADMIN" "update business_documents set status = 'anulada' where kind = 'factura' and source_id = '$Q1'; insert into business_documents (kind, template, customer_name, items, source_id) values ('factura', 'general', 'Flujo', '$ITEM', '$Q1') returning status;")"
+check "facturas sin cotizacion de origen no chocan entre si" "2" "$(as_user "$ADMIN" "with i as (insert into business_documents (kind, template, customer_name, items) values ('factura', 'general', 'Suelta', '$ITEM'), ('factura', 'general', 'Suelta', '$ITEM') returning 1) select count(*) from i;")"
+PAY='[{"id":"a","date":"2026-12-01","amount":1000,"method":"efectivo","note":""}]'
+check "una factura en borrador con abonos se rechaza" "ERROR:  Una factura con cobros no puede volver a borrador: quita primero los abonos." "$(as_user "$ADMIN" "insert into business_documents (kind, template, customer_name, items, payments, status) values ('factura', 'general', 'Borr', '$ITEM', '$PAY', 'borrador');")"
+check "una factura Pagada sin cobros se rechaza" "ERROR:  Una factura pasa a Pagada cuando está cobrada por completo: registra el abono." "$(as_user "$ADMIN" "insert into business_documents (kind, template, customer_name, items, status) values ('factura', 'general', 'Pag', '$ITEM', 'pagada');")"
+check "una factura emitida ya saldada pasa sola a Pagada" "pagada" "$(as_user "$ADMIN" "insert into business_documents (kind, template, customer_name, items, payments, status) values ('factura', 'general', 'Saldada', '$ITEM', '$PAY', 'emitida') returning status;")"
+check "una Pagada cobrada por completo se acepta" "pagada" "$(as_user "$ADMIN" "update business_documents set status = 'pagada' where customer_name = 'Saldada' returning status;")"
+check "si el saldo vuelve a existir, pasar a Pagada se rechaza" "ERROR:  Una factura pasa a Pagada cuando está cobrada por completo: registra el abono." "$(as_user "$ADMIN" "update business_documents set payments = '[]', status = 'pagada' where customer_name = 'Saldada';")"
+check "una cotizacion no se ve afectada por estas reglas" "aceptada" "$(as_user "$ADMIN" "update business_documents set notes = 'x' where id = '$Q1' returning status;")"
+scalar "delete from business_documents;" >/dev/null
+
+echo "→ Camino de actualizacion de la 0075"
+apply supabase/migrations/0075_document_workflow_guards.sql upgrade
+apply supabase/migrations/0075_document_workflow_guards.sql upgrade
 echo "   (aplicada dos veces)"
 
 # --- Resumen ------------------------------------------------------------------
