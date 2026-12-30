@@ -99,6 +99,51 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       expect(c.paidCount()).toBe(1);
     });
 
+    async function cotizacionFacturada(status: 'borrador' | 'emitida') {
+      const svc = TestBed.inject(BusinessDocumentService);
+      const q = draftFromTemplate('mecanica', 'cotizacion', today);
+      q.customerName = 'Constructora';
+      q.items[0].description = 'Trabajo';
+      q.items[0].unitPrice = 50000;
+      const quote = await firstValueFrom(svc.save(q));
+      const i = draftFromTemplate('mecanica', 'factura', today);
+      i.customerName = 'Constructora';
+      i.items[0].description = 'Trabajo';
+      i.items[0].unitPrice = 50000;
+      i.sourceId = quote.id;
+      i.status = status;
+      i.validUntil = addDaysIso(today, 5);
+      const invoice = await firstValueFrom(svc.save(i));
+      return { quote, invoice };
+    }
+
+    it('desde una cotización facturada se ve en qué va su factura; si es borrador se emite ahí mismo', async () => {
+      const { quote, invoice } = await cotizacionFacturada('borrador');
+      const { c, fixture, el } = await montar();
+
+      expect(c.invoiceStateText(invoice)).toContain('borrador');
+      expect(c.payTarget(quote)?.id).toBe(invoice.id);
+      expect(el.textContent).toContain('sigue en borrador: emítela para poder cobrarla');
+      expect(el.textContent).toContain('Emitir ' + invoice.code + ' para cobrar');
+
+      c.emit(invoice);
+      await vi.waitFor(() => expect(c.receivable().count).toBe(1));
+      fixture.detectChanges();
+      expect(c.invoiceStateText(c.documents().find((d) => d.id === invoice.id)!)).toContain('pendiente RD$ 50,000.00');
+    });
+
+    it('la factura de una cotización se cobra desde la tarjeta de la cotización', async () => {
+      const { quote, invoice } = await cotizacionFacturada('emitida');
+      const { c } = await montar();
+
+      const target = c.payTarget(quote)!;
+      c.quickPay(target);
+      c.quickPay(target);
+      await vi.waitFor(() => expect(c.receivable().count).toBe(0));
+      expect(c.documents().find((d) => d.id === invoice.id)).toMatchObject({ status: 'pagada', paid: 50000 });
+      expect(c.invoiceStateText(c.documents().find((d) => d.id === invoice.id)!)).toBe('pagada');
+    });
+
     it('una factura en borrador no se puede cobrar desde la lista', async () => {
       const doc = await factura('Ana', 'borrador');
       const { c } = await montar();

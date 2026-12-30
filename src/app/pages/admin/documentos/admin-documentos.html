@@ -119,7 +119,9 @@
                       }
                     }
                   }
-                  @if (invoiceOf(doc); as inv) { <p class="tl__muted dc__link"><app-icon name="receipt" [size]="14" /> Facturada: <button type="button" class="dc__linkbtn" (click)="openInvoiceOf(doc)">{{ inv.code }}</button></p> }
+                  @if (invoiceOf(doc); as inv) {
+                    <p class="tl__muted dc__link"><app-icon name="receipt" [size]="14" /> Facturada: <button type="button" class="dc__linkbtn" (click)="openInvoiceOf(doc)">{{ inv.code }}</button> · {{ invoiceStateText(inv) }}</p>
+                  }
                   @if (quoteOf(doc); as q) { <p class="tl__muted dc__link"><app-icon name="clipboard" [size]="14" /> Desde: <button type="button" class="dc__linkbtn" (click)="openQuoteOf(doc)">{{ q.code }}</button></p> }
                 </div>
                 <div class="dc__amount">
@@ -145,16 +147,22 @@
                     <button type="button" class="tl__btn tl__btn--small" [class.tl__btn--ghost]="doc.status !== 'aceptada'" (click)="toInvoice(doc)"><app-icon name="receipt" [size]="16" /> Crear factura</button>
                   }
                 }
-                @if (isOpenInvoice(doc)) {
+                @let target = payTarget(doc);
+                @if (target && target.kind === 'factura' && target.status === 'borrador') {
+                  <button type="button" class="tl__btn tl__btn--small" [disabled]="payingId() !== null" (click)="emit(target)">
+                    <app-icon name="receipt" [size]="16" /> Emitir {{ target.code }} para cobrar
+                  </button>
+                }
+                @if (target && isOpenInvoice(target)) {
                   <label>
                     <span class="tl__muted">Cobrada con</span>
-                    <select class="tl__input" [attr.aria-label]="'Método de pago de ' + doc.code" (change)="setQuickMethod(doc, $event)">
-                      @for (m of paymentMethods; track m) { <option [value]="m" [selected]="quickMethodFor(doc) === m">{{ paymentMethodLabels[m] }}</option> }
+                    <select class="tl__input" [attr.aria-label]="'Método de pago de ' + target.code" (change)="setQuickMethod(target, $event)">
+                      @for (m of paymentMethods; track m) { <option [value]="m" [selected]="quickMethodFor(target) === m">{{ paymentMethodLabels[m] }}</option> }
                     </select>
                   </label>
-                  <button type="button" class="tl__btn tl__btn--small" [class.tl__btn--confirm]="confirmingPayId() === doc.id"
-                          [disabled]="payingId() !== null" [attr.aria-busy]="payingId() === doc.id" (click)="quickPay(doc)">
-                    <app-icon name="check" [size]="16" /> {{ payingId() === doc.id ? 'Guardando…' : confirmingPayId() === doc.id ? '¿Cobrado todo? Toca otra vez' : 'Marcar pagada' }}
+                  <button type="button" class="tl__btn tl__btn--small" [class.tl__btn--confirm]="confirmingPayId() === target.id"
+                          [disabled]="payingId() !== null" [attr.aria-busy]="payingId() === target.id" (click)="quickPay(target)">
+                    <app-icon name="check" [size]="16" /> {{ payingId() === target.id ? 'Guardando…' : confirmingPayId() === target.id ? '¿Cobrado todo? Toca otra vez' : doc.kind === 'factura' ? 'Marcar pagada' : 'Marcar ' + target.code + ' pagada' }}
                   </button>
                 }
                 @if (daysLate(doc) > 0 && reminderLink(doc); as wa) {

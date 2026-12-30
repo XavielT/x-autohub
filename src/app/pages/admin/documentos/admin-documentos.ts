@@ -1281,6 +1281,35 @@ export class AdminDocumentos implements OnInit {
     });
   }
 
+  /** El documento que se cobra desde esta tarjeta: la factura misma, o la que salió de la cotización. */
+  payTarget(doc: BusinessDocument): BusinessDocument | null {
+    return doc.kind === 'factura' ? doc : this.invoiceOf(doc);
+  }
+
+  /** En qué va la factura de una cotización, dicho para quien cobra. */
+  invoiceStateText(inv: BusinessDocument): string {
+    if (inv.status === 'borrador') return 'sigue en borrador: emítela para poder cobrarla';
+    if (inv.status === 'anulada') return 'anulada';
+    if (isOpenInvoice(inv)) return `emitida, pendiente RD$ ${this.owedOf(inv).toLocaleString('es-DO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return 'pagada';
+  }
+
+  /** Emite una factura en borrador, que es lo que la deja lista para cobrarse. */
+  emit(doc: BusinessDocument): void {
+    this.payingId.set(doc.id);
+    this.docs.setStatus(doc, 'emitida').subscribe({
+      next: () => {
+        this.payingId.set(null);
+        this.toast.show(`${doc.code} emitida. Ya se puede cobrar.`);
+        this.reload();
+      },
+      error: (error: Error) => {
+        this.payingId.set(null);
+        this.toast.show(error.message, 'error');
+      },
+    });
+  }
+
   /** Lo que falta por cobrar de una factura de la lista. */
   owedOf(doc: BusinessDocument): number {
     return Math.max(0, round2(doc.total - doc.paid));
