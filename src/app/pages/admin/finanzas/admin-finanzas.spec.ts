@@ -86,6 +86,21 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
       expect(localStorage.getItem('x-autohub.financeIncludeStore')).toBe('0');
     });
 
+    it('con el costo de lo vendido activado la utilidad resta ese costo y no las compras de inventario', async () => {
+      orders = [sale({ items: [{ name: 'Filtro', partId: 1, quantity: 2, unitPrice: 1000 }] as never })];
+      const { c } = await montar();
+      const exp = { id: 'e1', date: today, amount: 600, category: 'repuestos', vendor: 'Proveedor', method: 'transferencia', note: '', recurringId: null, createdAt: new Date(), updatedAt: new Date() };
+      const bought = { id: 'p1', supplierId: 's1', date: today, reference: '', items: [{ description: 'Filtro', quantity: 10, unitCost: 60, partId: 1 }], total: 600, status: 'recibida', expenseId: 'e1', stockReceivedAt: null, note: '', createdAt: new Date(), updatedAt: new Date() };
+      c.purchases.set([bought as never]);
+      c.expenses.set([exp as never]);
+
+      expect(c.summary()).toMatchObject({ expenses: 600, goodsCost: 0 });
+      c.setUseGoods({ target: { checked: true } } as unknown as Event);
+
+      expect(c.summary()).toMatchObject({ expenses: 0, inventoryPurchases: 600, goodsCost: 120, net: 2000 - 120 });
+      expect(localStorage.getItem('x-autohub.financeUseGoodsCost')).toBe('1');
+    });
+
     it('sin ventas pagadas no sale el interruptor ni el desglose', async () => {
       orders = [sale({ status: 'awaiting_payment' })];
       const { c, el } = await montar();

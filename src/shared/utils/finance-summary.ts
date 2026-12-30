@@ -3,6 +3,7 @@ import { BusinessExpense, ExpenseCategory } from '../models/business-expense.mod
 import { addDaysIso, round2 } from './document-totals';
 import { isOpenInvoice, overdueDays } from './document-overdue';
 import { StoreSale } from './store-income';
+import { GoodsCost } from './cost-of-goods';
 
 /**
  * Las cuentas del negocio, a la manera de caja: **lo cobrado cuenta el día del abono, no el de la factura**, y lo gastado el
@@ -114,6 +115,12 @@ export interface FinanceSummary {
   storeCollected: number;
   /** Cuántas ventas de la tienda entraron en el período. */
   storeCount: number;
+  /** El costo estimado de la mercancía vendida por la tienda en el período (0 si no se mide así). Ya está restado de `net`. */
+  goodsCost: number;
+  /** De 0 a 1: qué parte de las unidades vendidas tiene costo conocido; `null` si no se mide el costo de lo vendido o no hubo ventas. */
+  goodsCoverage: number | null;
+  /** Lo que se dejó de contar como gasto por ser compras de inventario (su dinero está en `goodsCost`). */
+  inventoryPurchases: number;
   /** Cuántos abonos fueron. */
   paymentsCount: number;
   /** Lo que se facturó en el período (facturas emitidas o pagadas con fecha de emisión dentro). */
@@ -132,6 +139,7 @@ export function summarize(
   expenses: readonly BusinessExpense[],
   range: DateRange,
   store: readonly StoreSale[] = [],
+  goods: GoodsCost | null = null,
 ): FinanceSummary {
   const methods = new Map<PaymentMethod, number>();
   let collected = 0;
@@ -154,11 +162,21 @@ export function summarize(
 
   const categories = new Map<ExpenseCategory, number>();
   let spent = 0;
+  let inventoryPurchases = 0;
   for (const e of expenses) {
     if (!inRange(e.date, range)) continue;
+    if (goods?.excludeExpenseIds.has(e.id)) {
+      inventoryPurchases += e.amount;
+      continue;
+    }
     spent += e.amount;
     categories.set(e.category, (categories.get(e.category) ?? 0) + e.amount);
   }
+
+  const goodsInRange = goods ? goods.sales.filter((s) => inRange(s.date, range)) : [];
+  const goodsTotal = goodsInRange.reduce((sum, s) => sum + s.cost, 0);
+  const goodsUnits = goodsInRange.reduce((sum, s) => sum + s.units, 0);
+  const goodsCosted = goodsInRange.reduce((sum, s) => sum + s.costedUnits, 0);
 
   const byAmountDesc = <T extends { amount: number }>(a: T, b: T) => b.amount - a.amount;
 
@@ -170,7 +188,10 @@ export function summarize(
     paymentsCount,
     invoiced: round2(invoiced),
     expenses: round2(spent),
-    net: round2(collected + storeTotal - spent),
+    goodsCost: round2(goodsTotal),
+    goodsCoverage: goods && goodsUnits > 0 ? goodsCosted / goodsUnits : null,
+    inventoryPurchases: round2(inventoryPurchases),
+    net: round2(collected + storeTotal - spent - goodsTotal),
     collectedByMethod: [...methods].map(([method, amount]) => ({ method, amount: round2(amount) })).sort(byAmountDesc),
     expensesByCategory: [...categories].map(([category, amount]) => ({ category, amount: round2(amount) })).sort(byAmountDesc),
   };
@@ -205,13 +226,14 @@ export function monthlyTrend(
   today: string,
   months: number,
   store: readonly StoreSale[] = [],
+  goods: GoodsCost | null = null,
 ): MonthTrend[] {
   const current = today.slice(0, 7);
   return Array.from({ length: months }, (_, i) => {
     const month = addMonths(current, i - (months - 1));
     const [y, m] = month.split('-').map(Number);
     const range = { from: `${month}-01`, to: `${month}-${pad(lastDay(y, m))}` };
-    const s = summarize(documents, expenses, range, store);
+    const s = summarize(documents, expenses, range, store, goods);
     return { month, label: `${SHORT_MONTHS[m - 1]} ${String(y).slice(2)}`, collected: s.collected, expenses: s.expenses, net: s.net };
   });
 }

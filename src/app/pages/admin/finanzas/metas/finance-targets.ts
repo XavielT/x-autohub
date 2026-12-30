@@ -14,6 +14,7 @@ import {
 import { todayIso } from '../../../../../shared/utils/document-totals';
 import { periodRange, summarize } from '../../../../../shared/utils/finance-summary';
 import { StoreSale } from '../../../../../shared/utils/store-income';
+import { GoodsCost } from '../../../../../shared/utils/cost-of-goods';
 import { BudgetState, budgetState, targetProgress, targetsFromInputs, validateTargetInputs } from '../../../../../shared/utils/finance-targets';
 
 interface BudgetRow {
@@ -46,6 +47,8 @@ export class FinanceTargetsPanel implements OnInit {
   readonly documents = input.required<readonly BusinessDocument[]>();
   /** Las ventas de la tienda que Finanzas está sumando a lo cobrado (vacío si se apagó o no hay). */
   readonly store = input<readonly StoreSale[]>([]);
+  /** El costo de lo vendido, si Finanzas mide la utilidad así (las compras de inventario no cuentan como gasto del presupuesto). */
+  readonly goods = input<GoodsCost | null>(null);
   readonly expenses = input.required<readonly BusinessExpense[]>();
 
   readonly categories = EXPENSE_CATEGORIES;
@@ -58,7 +61,7 @@ export class FinanceTargetsPanel implements OnInit {
   readonly editing = signal<Partial<Record<FinanceTargetKey, string>> | null>(null);
   readonly isSaving = signal(false);
 
-  private readonly month = computed(() => summarize(this.documents(), this.expenses(), periodRange('mes', this.today), this.store()));
+  private readonly month = computed(() => summarize(this.documents(), this.expenses(), periodRange('mes', this.today), this.store(), this.goods()));
 
   readonly income = computed(() => {
     const target = this.targets().income;

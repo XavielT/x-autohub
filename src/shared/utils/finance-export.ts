@@ -1,6 +1,7 @@
 import { BusinessDocument, PAYMENT_METHOD_LABELS } from '../models/business-document.model';
 import { BusinessExpense, EXPENSE_CATEGORY_LABELS } from '../models/business-expense.model';
 import { StoreSale } from './store-income';
+import { GoodsCost } from './cost-of-goods';
 import { PDF_PAGE, PdfColor, PdfDoc, approxTextWidth } from './simple-pdf';
 import { AGING_LABELS, AgingBucket, DateRange, FinanceSummary, inRange } from './finance-summary';
 
@@ -23,7 +24,7 @@ export function csvCell(value: string | number): string {
 
 export interface MovementRow {
   date: string;
-  type: 'Cobro' | 'Venta tienda' | 'Gasto';
+  type: 'Cobro' | 'Venta tienda' | 'Costo mercancía' | 'Gasto';
   concept: string;
   detail: string;
   method: string;
@@ -34,8 +35,13 @@ export interface MovementRow {
 }
 
 /** Los cobros y gastos del período, del más viejo al más reciente. Una factura anulada o en borrador no cuenta (igual que el resumen). */
-export function movements(documents: readonly BusinessDocument[], expenses: readonly BusinessExpense[], range: DateRange, store: readonly StoreSale[] = []): MovementRow[] {
+export function movements(documents: readonly BusinessDocument[], expenses: readonly BusinessExpense[], range: DateRange, store: readonly StoreSale[] = [], goods: GoodsCost | null = null): MovementRow[] {
   const rows: MovementRow[] = [];
+
+  for (const g of goods?.sales ?? []) {
+    if (!(g.cost > 0) || !inRange(g.date, range)) continue;
+    rows.push({ date: g.date, type: 'Costo mercancía', concept: `${g.code} · ${g.customer}`, detail: 'Estimado con el último costo de compra', method: '', income: null, outgo: g.cost });
+  }
 
   for (const s of store) {
     if (!(s.amount > 0) || !inRange(s.date, range)) continue;
@@ -59,7 +65,7 @@ export function movements(documents: readonly BusinessDocument[], expenses: read
   }
 
   for (const e of expenses) {
-    if (!inRange(e.date, range)) continue;
+    if (!inRange(e.date, range) || goods?.excludeExpenseIds.has(e.id)) continue;
     rows.push({
       date: e.date,
       type: 'Gasto',
@@ -186,6 +192,9 @@ export function buildFinancePdf(input: FinancePdfInput): Uint8Array {
     row('  Tienda en línea', money(summary.storeCollected), GRAY);
   }
   row('Gastos', money(summary.expenses));
+  if (summary.goodsCoverage !== null || summary.goodsCost > 0) {
+    row(`Costo de la mercancía vendida (estimado, cubre ${Math.round((summary.goodsCoverage ?? 0) * 100)} %)`, money(summary.goodsCost));
+  }
   row(summary.net < 0 ? 'Pérdida' : 'Utilidad', money(summary.net), summary.net < 0 ? RED : GREEN, true);
   row('Facturado en el período', money(summary.invoiced), GRAY);
 

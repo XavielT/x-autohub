@@ -248,3 +248,29 @@ describe('finanzas: ventas de la tienda', () => {
     expect(trend.map((t) => t.collected)).toEqual([800, 1500.5]);
   });
 });
+
+describe('finanzas: costo de la mercancía vendida', () => {
+  const december = { from: '2026-12-01', to: '2026-12-31' };
+  const store = [{ date: '2026-12-04', amount: 1000, code: 'Pedido #7', customer: 'Ana' }];
+  const goods = {
+    sales: [{ date: '2026-12-04', code: 'Pedido #7', customer: 'Ana', cost: 240, units: 3, costedUnits: 2 }],
+    excludeExpenseIds: new Set(['e1']),
+  };
+  const expense = (id: string, amount: number) => ({ id, date: '2026-12-02', amount, category: 'repuestos', method: 'efectivo', vendor: '', note: '' }) as unknown as BusinessExpense;
+
+  it('resta el costo de lo vendido y deja de contar como gasto la compra de inventario que ya cubre', () => {
+    const s = summarize([], [expense('e1', 1200), expense('e2', 300)], december, store, goods);
+    expect(s).toMatchObject({ expenses: 300, inventoryPurchases: 1200, goodsCost: 240, net: 1000 - 300 - 240 });
+    expect(s.goodsCoverage).toBeCloseTo(2 / 3);
+  });
+
+  it('sin medirlo así, todo queda como antes: la compra es gasto y no hay costo de lo vendido', () => {
+    const s = summarize([], [expense('e1', 1200), expense('e2', 300)], december, store);
+    expect(s).toMatchObject({ expenses: 1500, inventoryPurchases: 0, goodsCost: 0, goodsCoverage: null, net: 1000 - 1500 });
+  });
+
+  it('el costo cuenta en el mes de la venta, no en el de la compra', () => {
+    const november = { from: '2026-11-01', to: '2026-11-30' };
+    expect(summarize([], [], november, store, goods).goodsCost).toBe(0);
+  });
+});

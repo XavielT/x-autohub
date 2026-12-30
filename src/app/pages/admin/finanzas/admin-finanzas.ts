@@ -27,6 +27,7 @@ import { validateExpenseDraft } from '../../../../shared/utils/expense-rules';
 import { AdminService } from '../../../../shared/services/admin.service';
 import { AdminOrderModel } from '../../../../shared/models/admin-order.model';
 import { storeSales } from '../../../../shared/utils/store-income';
+import { goodsCost } from '../../../../shared/utils/cost-of-goods';
 import { buildFinancePdf, financeCsv, movements } from '../../../../shared/utils/finance-export';
 import { overdueReminderLink } from '../../../../shared/utils/document-whatsapp';
 import {
@@ -46,6 +47,16 @@ import {
 } from '../../../../shared/utils/finance-summary';
 
 const STORE_KEY = 'x-autohub.financeIncludeStore';
+
+const GOODS_KEY = 'x-autohub.financeUseGoodsCost';
+
+function readUseGoods(): boolean {
+  try {
+    return localStorage.getItem(GOODS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 function readIncludeStore(): boolean {
   try {
@@ -114,6 +125,26 @@ export class AdminFinanzas implements OnInit {
   readonly storeEntries = computed(() => (this.includeStore() ? storeSales(this.orders()) : []));
   readonly hasStoreSales = computed(() => this.orders().length > 0 && storeSales(this.orders()).length > 0);
 
+  /** ¿Se mide la utilidad con el costo de la mercancía vendida en vez de las compras de inventario? Se recuerda; por defecto no. */
+  readonly useGoods = signal(readUseGoods());
+  /** El costo de lo vendido y las compras de inventario que cubre; `null` si se apagó la opción. */
+  readonly goodsEntry = computed(() => (this.useGoods() ? goodsCost(this.orders(), this.purchases()) : null));
+  /** ¿Hay algo que medir así? (ventas de la tienda pagadas o compras de inventario pagadas). */
+  readonly hasGoods = computed(() => {
+    const g = goodsCost(this.orders(), this.purchases());
+    return g.sales.length > 0 || g.excludeExpenseIds.size > 0;
+  });
+
+  setUseGoods(event: Event): void {
+    const on = (event.target as HTMLInputElement).checked;
+    this.useGoods.set(on);
+    try {
+      localStorage.setItem(GOODS_KEY, on ? '1' : '0');
+    } catch {
+      /* sin almacenamiento: la elección solo dura esta visita */
+    }
+  }
+
   setIncludeStore(event: Event): void {
     const on = (event.target as HTMLInputElement).checked;
     this.includeStore.set(on);
@@ -136,13 +167,13 @@ export class AdminFinanzas implements OnInit {
   readonly today = todayIso();
 
   readonly range = computed(() => periodRange(this.period(), this.today));
-  readonly summary = computed(() => summarize(this.documents(), this.expenses(), this.range(), this.storeEntries()));
+  readonly summary = computed(() => summarize(this.documents(), this.expenses(), this.range(), this.storeEntries(), this.goodsEntry()));
 
   /** El período con el que se compara (el anterior), o `null` si no tiene (Todo). */
   readonly previousPeriod = computed(() => previousRange(this.period(), this.today));
   readonly previousSummary = computed(() => {
     const range = this.previousPeriod();
-    return range ? summarize(this.documents(), this.expenses(), range, this.storeEntries()) : null;
+    return range ? summarize(this.documents(), this.expenses(), range, this.storeEntries(), this.goodsEntry()) : null;
   });
 
   /** Cuánto cambió cada cifra contra el período anterior, en por ciento (`null` = no hay con qué comparar). */
@@ -159,7 +190,7 @@ export class AdminFinanzas implements OnInit {
   // --- Tendencia ---
   /** Cuántos meses mira la gráfica. */
   readonly trendMonths = signal<6 | 12>(6);
-  readonly trend = computed(() => monthlyTrend(this.documents(), this.expenses(), this.today, this.trendMonths(), this.storeEntries()));
+  readonly trend = computed(() => monthlyTrend(this.documents(), this.expenses(), this.today, this.trendMonths(), this.storeEntries(), this.goodsEntry()));
   /** La barra más alta marca la escala: así cada barra es una parte de ese máximo. */
   readonly trendMax = computed(() => Math.max(1, ...this.trend().flatMap((t) => [t.collected, t.expenses])));
 
@@ -258,7 +289,7 @@ export class AdminFinanzas implements OnInit {
   // --- Exportar ---
 
   exportCsv(): void {
-    const rows = movements(this.documents(), this.expenses(), this.range(), this.storeEntries());
+    const rows = movements(this.documents(), this.expenses(), this.range(), this.storeEntries(), this.goodsEntry());
     if (rows.length === 0) {
       this.toast.show('No hay cobros ni gastos en este período para exportar.', 'error');
       return;

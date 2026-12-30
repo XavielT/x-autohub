@@ -34,6 +34,13 @@
       </label>
     }
 
+    @if (hasGoods()) {
+      <label class="fin__store-toggle">
+        <input type="checkbox" name="useGoods" [checked]="useGoods()" (change)="setUseGoods($event)" />
+        <span>Medir la utilidad con el costo de la mercancía vendida, no con las compras de inventario <small class="tl__muted">(estimado con el último costo de compra de cada pieza; solo cuenta lo que vendió la tienda)</small></span>
+      </label>
+    }
+
     <div class="fin__kpis">
       <article class="tl__card fin__kpi">
         <span class="fin__kpi-label">Cobrado</span>
@@ -49,12 +56,17 @@
         <span class="fin__kpi-label">Gastos</span>
         <strong class="fin__kpi-value">RD$ {{ summary().expenses | number:'1.2-2' }}</strong>
         <span class="tl__muted">{{ periodExpenses().length }} {{ periodExpenses().length === 1 ? 'gasto' : 'gastos' }}</span>
+        @if (summary().inventoryPurchases > 0) { <span class="tl__muted">Sin RD$ {{ summary().inventoryPurchases | number:'1.2-2' }} de compras de mercancía (van en el costo de lo vendido)</span> }
         @if (changeText(changes().expenses); as text) { <span class="fin__change" [class.is-down]="(changes().expenses ?? 0) > 0" [class.is-up]="(changes().expenses ?? 0) < 0">{{ text }}</span> }
       </article>
       <article class="tl__card fin__kpi fin__kpi--net" [class.is-loss]="summary().net < 0">
         <span class="fin__kpi-label">{{ summary().net < 0 ? 'Pérdida' : 'Utilidad' }}</span>
         <strong class="fin__kpi-value">RD$ {{ summary().net | number:'1.2-2' }}</strong>
-        <span class="tl__muted">cobrado menos gastos</span>
+        @if (summary().goodsCoverage !== null || summary().goodsCost > 0) {
+          <span class="tl__muted">cobrado menos gastos y menos RD$ {{ summary().goodsCost | number:'1.2-2' }} de costo de lo vendido (estimado: cubre {{ (summary().goodsCoverage ?? 0) * 100 | number:'1.0-0' }} % de las unidades vendidas)</span>
+        } @else {
+          <span class="tl__muted">cobrado menos gastos</span>
+        }
       </article>
       <article class="tl__card fin__kpi">
         <span class="fin__kpi-label">Facturado</span>
@@ -203,7 +215,7 @@
       </div>
     </section>
 
-    <app-finance-targets [documents]="documents()" [expenses]="expenses()" [store]="storeEntries()" />
+    <app-finance-targets [documents]="documents()" [expenses]="expenses()" [store]="storeEntries()" [goods]="goodsEntry()" />
 
     @if (toBill().length > 0) {
       <section class="fin__section" aria-labelledby="fin-tobill">
