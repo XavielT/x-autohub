@@ -1,4 +1,5 @@
 import { Thumb } from '../../../../../shared/ui/thumb/thumb';
+import { RouterLink } from '@angular/router';
 import { Skeleton } from '../../../../../shared/ui/skeleton/skeleton';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { AdminServicesService } from '../../../../../shared/services/admin-services.service';
@@ -48,7 +49,7 @@ interface AppointmentAction {
  */
 @Component({
   selector: 'app-admin-citas',
-  imports: [Skeleton, WaDraft, Thumb],
+  imports: [Skeleton, WaDraft, Thumb, RouterLink],
   templateUrl: './admin-citas.html',
   styleUrl: './admin-citas.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,6 +70,11 @@ export class AdminCitas implements OnInit {
   readonly notes = signal<Record<string, string>>({});
 
   readonly statusLabels = APPOINTMENT_STATUS_LABELS;
+
+  /** Una cita que ya va (o ya fue) se puede cotizar; una por confirmar, cancelada o sin asistir, no. */
+  canQuote(a: AdminAppointmentModel): boolean {
+    return a.status === 'confirmed' || a.status === 'in_progress' || a.status === 'done';
+  }
 
   readonly pendingCount = computed(() => this.appointments().filter((a) => a.status === 'requested').length);
 

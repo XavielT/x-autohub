@@ -34,6 +34,13 @@ describe('AdminCitas', () => {
     expect(el.querySelectorAll('.tl__card')).toHaveLength(1);
   });
 
+  it('solo una cita confirmada, en curso o hecha se puede cotizar', async () => {
+    const { c } = await montar();
+    const por = (status: string) => c.canQuote({ ...cita(c, 2003), status } as never);
+
+    expect([por('requested'), por('confirmed'), por('in_progress'), por('done'), por('cancelled'), por('no_show')]).toEqual([false, true, true, true, false, false]);
+  });
+
   it('buscar encuentra citas de cualquier rango por número, nombre, teléfono o servicio', async () => {
     const { c, fixture, el } = await montar();
     const hecha = cita(c, 2001);

@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { StoredDocumentDraft, clearDocumentDraft, readDocumentDraft, saveDocumentDraft } from '../../../../shared/utils/document-draft-store';
 import { ActivatedRoute } from '@angular/router';
-import { switchMap } from 'rxjs';
+import { catchError, forkJoin, of, switchMap } from 'rxjs';
+import { customerByPhone, quoteFromAppointment } from '../../../../shared/utils/appointment-quote';
 import { DOCUMENT, DecimalPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Skeleton } from '../../../../shared/ui/skeleton/skeleton';
 import { Icon } from '../../../../shared/ui/icon/icon';
@@ -391,6 +392,8 @@ export class AdminDocumentos implements OnInit {
     if (wantedView === 'vencidas' || wantedView === 'porFacturar' || wantedView === 'porCobrar') this.filter.set(wantedView);
     this.pendingOpenId.set(params.get('abrir'));
     this.reload();
+    const appointmentId = params.get('cita');
+    if (appointmentId) this.startFromAppointment(appointmentId);
     this.reloadCustomers();
     this.settings.getBusinessProfile().subscribe({ next: (p) => this.profile.set(p), error: () => undefined });
     this.settings.getBankAccounts().subscribe({ next: (b) => this.banks.set(b), error: () => undefined });
@@ -563,6 +566,37 @@ export class AdminDocumentos implements OnInit {
 
   startNew(): void {
     this.view.set('pick');
+  }
+
+  /**
+   * Una cotización nueva desde una cita del taller (`?cita=<id>`, el botón "Cotizar" de Citas): el cliente, el teléfono, el vehículo y
+   * el servicio ya vienen puestos. Si el teléfono es el de un cliente guardado, se enlaza a él. No guarda nada hasta que se pulsa Guardar.
+   */
+  private startFromAppointment(id: string): void {
+    forkJoin({
+      appointments: this.services.getAppointments(),
+      services: this.services.getServices(),
+      customers: this.customerService.list().pipe(catchError(() => of([] as BusinessCustomer[]))),
+    }).subscribe({
+      next: ({ appointments, services, customers }) => {
+        const appointment = appointments.find((a) => a.id === id);
+        if (!appointment) {
+          this.toast.show('No encontramos esa cita. Puede que se haya borrado.', 'error');
+          return;
+        }
+        const { draft, note } = quoteFromAppointment(appointment, services.find((s) => s.id === appointment.serviceId) ?? null, todayIso());
+        this.customers.set(customers);
+        this.suggestAreaId.set(null);
+        this.edit(draft, templateById(draft.template).defaultSections);
+        const known = customerByPhone(customers, appointment.contactPhone);
+        if (known) this.useCustomer(known);
+        this.saved.set(null);
+        this.catalogQuery.set('');
+        this.view.set('edit');
+        this.toast.show(`Cotización de la cita #${appointment.number} lista para revisar. ${note}`);
+      },
+      error: () => this.toast.show('No pudimos cargar la cita. Inténtalo de nuevo.', 'error'),
+    });
   }
 
   setPickKind(kind: DocumentKind): void {

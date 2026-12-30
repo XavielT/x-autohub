@@ -84,6 +84,11 @@
               </label>
             }
 
+            @if (canQuote(a)) {
+              <div class="tl__actions">
+                <a class="tl__btn tl__btn--ghost" routerLink="/admin/documentos" [queryParams]="{ cita: a.id }" [attr.aria-label]="'Hacer la cotización de la cita ' + a.number">Hacer cotización</a>
+              </div>
+            }
             @if (a.statusNote) { <p class="tl__sub">Nota: {{ a.statusNote }}</p> }
             <app-wa-draft kind="appointment" [targetId]="a.id" [phone]="a.contactPhone" [fallback]="appointmentFallback(a)" />
           </li>

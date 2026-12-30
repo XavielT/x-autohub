@@ -1041,6 +1041,27 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       semilla('doc-b', 'cotizacion', 2, 'Ana Lora', 'cli-b'),
     ];
 
+    it('?cita=<id> abre una cotización nueva con el cliente, el vehículo y el servicio de esa cita', async () => {
+      const { c } = await montarConParams({ cita: 'mock-cita-1' });
+      await vi.waitFor(() => expect(c.view()).toBe('edit'));
+
+      const d = c.draft()!;
+      expect(d.kind).toBe('cotizacion');
+      expect(d.customerName).toBe('Ana Pérez');
+      expect(d.customerPhone).toBe('8095550003');
+      expect(d.vehicle.text).toBe('Toyota Corolla 2015');
+      expect(d.items).toHaveLength(1);
+      expect(d.items[0].description.length).toBeGreaterThan(0);
+      expect(d.notes).toContain('Hace ruido al frenar');
+      expect(c.saved()).toBeNull();
+    });
+
+    it('?cita= con una cita que no existe lo dice y no abre nada', async () => {
+      const { c } = await montarConParams({ cita: 'no-existe' });
+      await vi.waitFor(() => expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('No encontramos esa cita'), 'error'));
+      expect(c.view()).toBe('list');
+    });
+
     it('?abrir=<id> abre ese documento directamente en el editor', async () => {
       const { c } = await montarConParams({ abrir: 'fac-1' }, [semilla('fac-1', 'factura', 1, 'Juan', 'cli-x')]);
       expect(c.view()).toBe('edit');
