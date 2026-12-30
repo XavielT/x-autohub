@@ -550,6 +550,9 @@
                       <span class="dc__pay-date">{{ p.date | date: 'dd/MM/yyyy' }}</span>
                       <span class="dc__pay-what">{{ paymentMethodLabels[p.method] }}@if (p.note) { <small class="tl__muted"> · {{ p.note }}</small> }</span>
                       <strong class="dc__pay-amount">RD$ {{ p.amount | number: '1.2-2' }}</strong>
+                      @if (saved()) {
+                        <button type="button" class="dc__icon" [attr.aria-label]="'Ver el recibo del abono del ' + (p.date | date: 'dd/MM/yyyy')" [attr.aria-pressed]="receiptId() === p.id" (click)="showReceipt(p.id)"><app-icon name="receipt" [size]="18" /></button>
+                      }
                       <button type="button" class="dc__icon dc__icon--danger" [attr.aria-label]="'Quitar el abono del ' + (p.date | date: 'dd/MM/yyyy')" (click)="removePayment(p.id)">
                         @if (pendingPaymentRemove() === p.id) { ¿Quitar? } @else { <app-icon name="trash" [size]="18" /> }
                       </button>
@@ -636,6 +639,16 @@
           <div class="dc__preview">
             <app-document-sheet [doc]="d" [code]="saved()?.code ?? ''" [profile]="profile()" [banks]="banks()" />
           </div>
+          @if (receiptId(); as rid) {
+            <div class="dc__receipt">
+              <div class="tl__row dc__actions">
+                <strong>Recibo del abono</strong>
+                <button type="button" class="tl__btn tl__btn--ghost" (click)="printReceipt()"><app-icon name="printer" [size]="18" /> Imprimir recibo / PDF</button>
+                <button type="button" class="tl__btn tl__btn--ghost" (click)="receiptId.set(null)">Cerrar</button>
+              </div>
+              <app-payment-receipt [doc]="d" [code]="saved()?.code ?? ''" [paymentId]="rid" [profile]="profile()" />
+            </div>
+          }
         </div>
       }
     }

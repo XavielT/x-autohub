@@ -89,3 +89,26 @@ export function sortedPayments(payments: readonly DocumentPayment[]): DocumentPa
     .sort((a, b) => a.p.date.localeCompare(b.p.date) || a.i - b.i)
     .map((x) => x.p);
 }
+
+/** Los datos de un recibo: un abono de una factura, con lo cobrado y lo pendiente justo después de él. */
+export interface PaymentReceiptData {
+  payment: DocumentPayment;
+  /** Su lugar entre los abonos de la factura, del más viejo al más nuevo (1 es el primero). */
+  number: number;
+  /** Lo cobrado antes de este abono. */
+  paidBefore: number;
+  /** Lo cobrado con este abono incluido. */
+  paidAfter: number;
+  /** Lo que queda por cobrar después de este abono (0 si lo saldó). */
+  balanceAfter: number;
+}
+
+/** El recibo de un abono, o `null` si la factura no lo tiene. El saldo sale del total de la factura y de los abonos hasta ese. */
+export function receiptOf(total: number, payments: readonly DocumentPayment[], paymentId: string): PaymentReceiptData | null {
+  const ordered = sortedPayments(payments);
+  const at = ordered.findIndex((p) => p.id === paymentId);
+  if (at < 0) return null;
+  const paidBefore = sumPayments(ordered.slice(0, at));
+  const paidAfter = sumPayments(ordered.slice(0, at + 1));
+  return { payment: ordered[at], number: at + 1, paidBefore, paidAfter, balanceAfter: Math.max(0, round2(total - paidAfter)) };
+}

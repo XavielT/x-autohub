@@ -1,0 +1,48 @@
+@if (receipt(); as r) {
+  <article class="doc-sheet doc-receipt">
+    <header class="ds__head">
+      <img class="ds__logo" src="assets/imgs/autohub-logo.png" alt="X AutoHub" width="190" height="51" />
+      <div class="ds__kind">
+        <span class="ds__kind-name">Recibo de pago</span>
+        @if (number()) { <span class="ds__code">{{ number() }}</span> }
+      </div>
+    </header>
+
+    <section class="ds__parties">
+      <div>
+        <h4>Recibido por</h4>
+        <p class="ds__strong">{{ profile().legalName }}</p>
+        @if (profile().rnc) { <p>RNC {{ profile().rnc }}</p> }
+        @if (profile().phone) { <p>Tel. {{ profile().phone }}</p> }
+      </div>
+      <div>
+        <h4>Recibido de</h4>
+        <p class="ds__strong">{{ doc().customerName || '—' }}</p>
+        @if (doc().customerRnc) { <p>RNC / Cédula {{ doc().customerRnc }}</p> }
+      </div>
+      <div>
+        <h4>Fecha del pago</h4>
+        <p class="ds__strong">{{ r.payment.date | date: 'dd/MM/yyyy' }}</p>
+        <p>{{ methodLabels[r.payment.method] }}</p>
+      </div>
+    </section>
+
+    <section class="rc__amount">
+      <span>Monto recibido</span>
+      <strong>RD$ {{ r.payment.amount | number: '1.2-2' }}</strong>
+    </section>
+
+    <section class="rc__detail">
+      <p>Por concepto de pago {{ r.balanceAfter === 0 ? 'final' : 'a cuenta' }} de la factura <b>{{ code() }}</b>.</p>
+      @if (r.payment.note) { <p>Nota: {{ r.payment.note }}</p> }
+      <table class="rc__table">
+        <tr><td>Total de la factura</td><td>RD$ {{ total() | number: '1.2-2' }}</td></tr>
+        <tr><td>Cobrado antes de este pago</td><td>RD$ {{ r.paidBefore | number: '1.2-2' }}</td></tr>
+        <tr><td>Este pago</td><td>RD$ {{ r.payment.amount | number: '1.2-2' }}</td></tr>
+        <tr class="rc__total"><td>{{ r.balanceAfter === 0 ? 'Factura saldada' : 'Pendiente por cobrar' }}</td><td>RD$ {{ r.balanceAfter | number: '1.2-2' }}</td></tr>
+      </table>
+    </section>
+
+    <footer class="rc__foot">Gracias por su pago.</footer>
+  </article>
+}

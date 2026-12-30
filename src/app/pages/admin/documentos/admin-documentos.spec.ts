@@ -178,6 +178,27 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       expect(c.paidOnOf(c.documents()[0])).toBe(past);
     });
 
+    it('un abono se puede abrir como recibo en la factura, con su número, y se cierra', async () => {
+      const doc = await factura('Ana');
+      const { c, fixture } = await montar();
+      c.setQuickAmount(doc, input('1000'));
+      c.quickPay(doc);
+      c.quickPay(doc);
+      await vi.waitFor(() => expect(c.documents()[0].paid).toBe(1000));
+
+      c.open(c.documents()[0]);
+      const id = c.documents()[0].payments[0].id;
+      c.showReceipt(id);
+      fixture.detectChanges();
+      const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+      expect(text).toContain('Recibo de pago');
+      expect(text).toContain(`${c.documents()[0].code}-1`);
+      expect(text).toContain('Pendiente por cobrar');
+      c.showReceipt(id);
+      expect(c.receiptId()).toBeNull();
+    });
+
     it('"Pasar a factura" desde una cotización que ya tiene la suya abre esa en vez de duplicarla', async () => {
       const { quote, invoice } = await cotizacionFacturada('emitida');
       const { c } = await montar();

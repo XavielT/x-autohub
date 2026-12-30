@@ -9,6 +9,7 @@ import { normalizeSearch } from '../../../../shared/ui/searchable-select/searcha
 import { allVehicles, emptyDocumentVehicle, moveLineInSlot, vehicleLabel, vehicleSlot } from '../../../../shared/utils/document-vehicles';
 import { VehiclePick } from '../../../../shared/components/vehicle-pick/vehicle-pick';
 import { DocumentSheet } from '../../../../shared/ui/document-sheet/document-sheet';
+import { PaymentReceipt } from '../../../../shared/ui/payment-receipt/payment-receipt';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { SiteSettingsService } from '../../../../shared/services/site-settings.service';
 import { ProductService } from '../../../../shared/services/product.service';
@@ -47,6 +48,7 @@ import {
   invoiceStatusProblem,
   paymentAmountProblem,
   paymentDateProblem,
+  receiptOf,
   lastPaymentDate,
   newPaymentId,
   sortedPayments,
@@ -110,7 +112,7 @@ function toDraft(doc: BusinessDocument): DocumentDraft {
  */
 @Component({
   selector: 'app-admin-documentos',
-  imports: [Skeleton, DocumentSheet, Icon, VehiclePick, DecimalPipe, DatePipe, NgTemplateOutlet],
+  imports: [Skeleton, DocumentSheet, PaymentReceipt, Icon, VehiclePick, DecimalPipe, DatePipe, NgTemplateOutlet],
   templateUrl: './admin-documentos.html',
   styleUrl: './admin-documentos.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -1399,21 +1401,49 @@ export class AdminDocumentos implements OnInit {
     return this.owedOf(doc) === 0 && doc.payments.length > 0 ? lastPaymentDate(doc.payments) : null;
   }
 
+  /** El abono del que se está viendo el recibo (el que se puede imprimir como constancia para el cliente). */
+  readonly receiptId = signal<string | null>(null);
+
+  showReceipt(id: string): void {
+    this.receiptId.set(this.receiptId() === id ? null : id);
+  }
+
+  /** El número del recibo abierto (`FAC-0003-2`), para el título del archivo. */
+  private receiptNumber(): string {
+    const id = this.receiptId();
+    const d = this.draft();
+    const r = id && d ? receiptOf(computeTotals({ ...d, items: d.items.filter((i) => i.description.trim()) }).total, d.payments, id) : null;
+    return r ? `${this.saved()?.code ?? 'Recibo'}-${r.number}` : '';
+  }
+
+  /** Imprime solo el recibo del abono abierto. */
+  printReceipt(): void {
+    const d = this.draft();
+    const number = this.receiptNumber();
+    if (!d || !number) return;
+    this.printSheet(`Recibo ${number} ${d.customerName}`.trim(), true);
+  }
+
   /** Imprime solo la hoja. En el diálogo del navegador, "Guardar como PDF" genera el archivo con el nombre del documento. */
   print(): void {
     const d = this.draft();
     if (!d) return;
+    const code = this.saved()?.code ?? KIND_LABELS[d.kind];
+    this.printSheet(`${code} ${d.customerName}`.trim(), false);
+  }
+
+  private printSheet(title: string, receipt: boolean): void {
     const view = this.document.defaultView;
     if (!view) return;
 
     const body = this.document.body;
     const previousTitle = this.document.title;
-    const code = this.saved()?.code ?? KIND_LABELS[d.kind];
-    this.document.title = `${code} ${d.customerName}`.trim();
+    this.document.title = title;
     body.classList.add('xah-print-doc');
+    if (receipt) body.classList.add('xah-print-receipt');
 
     const restore = () => {
-      body.classList.remove('xah-print-doc');
+      body.classList.remove('xah-print-doc', 'xah-print-receipt');
       this.document.title = previousTitle;
       view.removeEventListener('afterprint', restore);
     };

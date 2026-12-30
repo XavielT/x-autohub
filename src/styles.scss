@@ -276,6 +276,10 @@ button[aria-busy='true'] {
     background: transparent !important;
   }
 
+  /* Imprimir un recibo: la hoja de la factura (y su vista previa) no sale; imprimir la factura no saca el recibo abierto. */
+  body.xah-print-receipt .dc__preview { display: none !important; }
+  body.xah-print-doc:not(.xah-print-receipt) .dc__receipt { display: none !important; }
+
   body.xah-print-doc .doc-sheet {
     display: block !important;
     position: static !important;
