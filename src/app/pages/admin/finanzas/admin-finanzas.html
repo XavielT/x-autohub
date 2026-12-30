@@ -135,6 +135,10 @@
                     @for (m of methods; track m) { <option [value]="m" [selected]="methodFor(d) === m">{{ methodLabels[m] }}</option> }
                   </select>
                 </label>
+                <label class="fin__method">
+                  <span class="tl__muted">Fecha del pago</span>
+                  <input class="tl__input" type="date" [attr.aria-label]="'Fecha en que se pagó ' + d.code" [max]="today" [value]="dateFor(d)" (change)="setSettleDate(d, $event)" />
+                </label>
                 @if (reminderLink(d); as link) {
                   <a class="tl__btn tl__btn--ghost" [href]="link" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'Recordar el cobro de ' + d.code + ' por WhatsApp'">Recordar por WhatsApp</a>
                 } @else if (daysLate(d) > 0) {

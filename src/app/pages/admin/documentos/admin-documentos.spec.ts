@@ -133,6 +133,25 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       expect(c.invoiceStateText(c.documents().find((d) => d.id === invoice.id)!)).toContain('pendiente RD$ 50,000.00');
     });
 
+    it('Marcar pagada usa el día elegido (uno pasado) y rechaza uno futuro', async () => {
+      const doc = await factura('Ana');
+      const { c } = await montar();
+      const past = addDaysIso(today, -20);
+
+      c.setQuickDate(doc, input(addDaysIso(today, 2)));
+      c.quickPay(doc);
+      c.quickPay(doc);
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('no puede ser futura'), 'error');
+      expect(c.receivable().count).toBe(1);
+
+      c.setQuickDate(doc, input(past));
+      c.quickPay(doc);
+      c.quickPay(doc);
+      await vi.waitFor(() => expect(c.receivable().count).toBe(0));
+      expect(c.documents()[0].payments[0].date).toBe(past);
+      expect(c.paidOnOf(c.documents()[0])).toBe(past);
+    });
+
     it('"Pasar a factura" desde una cotización que ya tiene la suya abre esa en vez de duplicarla', async () => {
       const { quote, invoice } = await cotizacionFacturada('emitida');
       const { c } = await montar();

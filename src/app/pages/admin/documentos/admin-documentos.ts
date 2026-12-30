@@ -45,6 +45,7 @@ import { defaultDueDate, overdueDays } from '../../../../shared/utils/document-o
 import {
   PAYMENT_METHODS,
   invoiceStatusProblem,
+  paymentDateProblem,
   lastPaymentDate,
   newPaymentId,
   sortedPayments,
@@ -1275,13 +1276,28 @@ export class AdminDocumentos implements OnInit {
     return this.quickMethod()[doc.id] ?? 'transferencia';
   }
 
+  /** El día en que se cobró cada factura de la lista (por defecto, hoy). Se puede poner uno pasado. */
+  readonly quickDate = signal<Record<string, string>>({});
+  /** Hoy: el tope del selector de fecha de pago (un pago futuro no se registra). */
+  readonly today = todayIso();
+
+  quickDateFor(doc: BusinessDocument): string {
+    return this.quickDate()[doc.id] ?? todayIso();
+  }
+
+  setQuickDate(doc: BusinessDocument, event: Event): void {
+    const date = value(event);
+    this.quickDate.update((m) => ({ ...m, [doc.id]: date }));
+    this.confirmingPayId.set(null);
+  }
+
   setQuickMethod(doc: BusinessDocument, event: Event): void {
     const method = value(event) as PaymentMethod;
     this.quickMethod.update((m) => ({ ...m, [doc.id]: method }));
     this.confirmingPayId.set(null);
   }
 
-  /** El primer toque pide confirmar; el segundo registra un abono por todo el saldo, de hoy: la factura pasa a Pagada. */
+  /** El primer toque pide confirmar; el segundo registra un abono por todo el saldo, con la fecha elegida (hoy si no se cambia): la factura pasa a Pagada. */
   quickPay(doc: BusinessDocument): void {
     if (this.payingId() !== null || !isOpenInvoice(doc)) return;
     if (this.confirmingPayId() !== doc.id) {
@@ -1291,10 +1307,17 @@ export class AdminDocumentos implements OnInit {
     this.payOwed(doc);
   }
 
-  /** Registra un abono de hoy por todo el saldo, con el método elegido en la tarjeta. */
+  /** Registra un abono por todo el saldo, con el método y la fecha elegidos en la tarjeta (por defecto, hoy). */
   private payOwed(doc: BusinessDocument): void {
+    const dateProblem = paymentDateProblem(this.quickDateFor(doc), todayIso());
+    if (dateProblem) {
+      this.confirmingPayId.set(null);
+      this.toast.show(dateProblem, 'error');
+      this.reload();
+      return;
+    }
     this.payingId.set(doc.id);
-    const payment = { id: newPaymentId(), date: todayIso(), amount: this.owedOf(doc), method: this.quickMethodFor(doc), note: '' };
+    const payment = { id: newPaymentId(), date: this.quickDateFor(doc), amount: this.owedOf(doc), method: this.quickMethodFor(doc), note: '' };
     this.docs.addPayment(doc, payment).subscribe({
       next: (saved) => {
         this.payingId.set(null);

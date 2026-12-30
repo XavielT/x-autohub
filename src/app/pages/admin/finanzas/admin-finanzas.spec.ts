@@ -83,6 +83,32 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
       expect(c.receivable()).toBe(3000);
     });
 
+    it('se puede elegir el día en que se pagó: el abono queda con esa fecha y cuenta en ese período', async () => {
+      const doc = await invoice('Ana', 5);
+      const { c } = await montar();
+      const past = addDaysIso(today, -40);
+
+      c.setSettleDate(doc, input(past));
+      c.settle(doc);
+      c.settle(doc);
+      await vi.waitFor(() => expect(c.open()).toHaveLength(0));
+
+      expect(c.documents()[0].payments[0].date).toBe(past);
+      expect(c.summary().collected).toBe(past.slice(0, 7) === today.slice(0, 7) ? 3000 : 0);
+    });
+
+    it('una fecha futura se rechaza y no cobra nada', async () => {
+      const doc = await invoice('Ana', 5);
+      const { c } = await montar();
+
+      c.setSettleDate(doc, input(addDaysIso(today, 3)));
+      c.settle(doc);
+      c.settle(doc);
+
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('no puede ser futura'), 'error');
+      expect(c.open()).toHaveLength(1);
+    });
+
     it('el segundo registra un abono por todo el saldo, de hoy, y la factura pasa a Pagada', async () => {
       const doc = await invoice('Ana', 5);
       const { c } = await montar();

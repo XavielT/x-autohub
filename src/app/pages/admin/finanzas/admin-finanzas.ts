@@ -20,7 +20,7 @@ import {
   ExpenseCategory,
   ExpenseDraft,
 } from '../../../../shared/models/business-expense.model';
-import { newPaymentId, PAYMENT_METHODS } from '../../../../shared/utils/document-payments';
+import { newPaymentId, PAYMENT_METHODS, paymentDateProblem } from '../../../../shared/utils/document-payments';
 import { round2, todayIso } from '../../../../shared/utils/document-totals';
 import { overdueDays } from '../../../../shared/utils/document-overdue';
 import { validateExpenseDraft } from '../../../../shared/utils/expense-rules';
@@ -298,24 +298,43 @@ export class AdminFinanzas implements OnInit {
     return this.settleMethod()[doc.id] ?? 'transferencia';
   }
 
+  /** El día en que se cobró cada factura (por defecto, hoy). Se puede poner uno pasado. */
+  readonly settleDate = signal<Record<string, string>>({});
+
+  dateFor(doc: BusinessDocument): string {
+    return this.settleDate()[doc.id] ?? this.today;
+  }
+
+  setSettleDate(doc: BusinessDocument, event: Event): void {
+    const date = (event.target as HTMLInputElement).value;
+    this.settleDate.update((m) => ({ ...m, [doc.id]: date }));
+    this.confirmingSettleId.set(null);
+  }
+
   setSettleMethod(doc: BusinessDocument, event: Event): void {
     const method = (event.target as HTMLSelectElement).value as PaymentMethod;
     this.settleMethod.update((m) => ({ ...m, [doc.id]: method }));
     this.confirmingSettleId.set(null);
   }
 
-  /** El primer toque pide confirmar; el segundo registra un abono por todo el saldo, de hoy. */
+  /** El primer toque pide confirmar; el segundo registra un abono por todo el saldo, con la fecha elegida (hoy si no se cambia). */
   settle(doc: BusinessDocument): void {
     if (this.settlingId() !== null) return;
     if (this.confirmingSettleId() !== doc.id) {
       this.confirmingSettleId.set(doc.id);
       return;
     }
+    const dateProblem = paymentDateProblem(this.dateFor(doc), this.today);
+    if (dateProblem) {
+      this.confirmingSettleId.set(null);
+      this.toast.show(dateProblem, 'error');
+      return;
+    }
 
     this.settlingId.set(doc.id);
     const payment = {
       id: newPaymentId(),
-      date: this.today,
+      date: this.dateFor(doc),
       amount: balanceOf(doc),
       method: this.methodFor(doc),
       note: '',

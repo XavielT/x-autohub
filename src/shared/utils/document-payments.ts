@@ -47,6 +47,13 @@ export function statusForBalance(status: DocumentStatus, balance: number): Docum
   return status;
 }
 
+/** Por qué no sirve esta fecha de pago, o `null`: tiene que ser una fecha real y no del futuro (un pago que aún no ocurrió no se registra). */
+export function paymentDateProblem(date: string, today: string): string | null {
+  if (!ISO_DATE.test(date) || Number.isNaN(Date.parse(date))) return 'Elige la fecha en que se pagó.';
+  if (date > today) return 'La fecha del pago no puede ser futura: elige el día en que se pagó.';
+  return null;
+}
+
 /**
  * El estado de una factura ya emitida según su saldo, solo si tiene total (una factura en cero no se "salda"). Es la misma regla
  * que aplica la base (0075): una Emitida cobrada por completo pasa a Pagada, y una Pagada con saldo vuelve a Emitida.
