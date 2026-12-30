@@ -11,7 +11,8 @@ type Overdueable = Pick<BusinessDocument, 'kind' | 'status' | 'total' | 'paid' |
 
 /** ¿Es una factura emitida con saldo pendiente? Solo esas se cobran. */
 export function isOpenInvoice(doc: Overdueable): boolean {
-  return doc.kind === 'factura' && doc.status === 'emitida' && round2(doc.total - doc.paid) > 0;
+  // Una "pagada" con saldo es un estado incoherente (se marcó a mano sin abonos): sigue siendo dinero por cobrar.
+  return doc.kind === 'factura' && (doc.status === 'emitida' || doc.status === 'pagada') && round2(doc.total - doc.paid) > 0;
 }
 
 /** Cuántos días lleva vencida (0 si no lo está, no tiene fecha o ya se cobró). `today` es `YYYY-MM-DD`. */

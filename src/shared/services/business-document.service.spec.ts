@@ -122,7 +122,7 @@ describe('BusinessDocumentService (modo simulado)', () => {
       await expect(firstValueFrom(service.addPayment(doc, payment(0)))).rejects.toThrow(/más de cero/);
     });
 
-    it('solo se cobra una factura emitida: ni un borrador, ni una cotización, ni una pagada', async () => {
+    it('solo se cobra una factura emitida: ni un borrador, ni una cotización, ni una ya saldada', async () => {
       const borrador = await firstValueFrom(service.save(draft('factura')));
       const cotizacion = await firstValueFrom(service.save(draft()));
       await expect(firstValueFrom(service.addPayment(borrador, payment(100)))).rejects.toThrow(/factura emitida/);
@@ -130,7 +130,7 @@ describe('BusinessDocumentService (modo simulado)', () => {
 
       const doc = await issuedInvoice();
       const paid = await firstValueFrom(service.addPayment(doc, payment(3000)));
-      await expect(firstValueFrom(service.addPayment(paid, payment(1)))).rejects.toThrow(/factura emitida/);
+      await expect(firstValueFrom(service.addPayment(paid, payment(1)))).rejects.toThrow(/mayor que lo pendiente/);
     });
   });
 

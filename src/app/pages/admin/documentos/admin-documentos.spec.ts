@@ -73,6 +73,32 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       expect(c.visible()).toHaveLength(1);
     });
 
+    it('elegir "Pagada" en el desplegable registra el abono por el saldo, no solo cambia la etiqueta', async () => {
+      const doc = await factura('Ana');
+      const { c } = await montar();
+
+      c.changeStatus(doc, input('pagada'));
+      await vi.waitFor(() => expect(c.receivable().count).toBe(0));
+
+      expect(c.documents()[0]).toMatchObject({ status: 'pagada', paid: 3000 });
+      expect(c.documents()[0].payments).toHaveLength(1);
+    });
+
+    it('una factura que quedó "Pagada" sin abonos sigue saliendo por cobrar y se puede cobrar', async () => {
+      const doc = await factura('Ana');
+      await firstValueFrom(TestBed.inject(BusinessDocumentService).setStatus(doc, 'pagada'));
+      const { c } = await montar();
+
+      expect(c.receivable()).toEqual({ count: 1, total: 3000 });
+      expect(c.paidCount()).toBe(0);
+      const stale = c.documents()[0];
+      c.quickPay(stale);
+      c.quickPay(stale);
+      await vi.waitFor(() => expect(c.receivable().count).toBe(0));
+      expect(c.documents()[0]).toMatchObject({ status: 'pagada', paid: 3000 });
+      expect(c.paidCount()).toBe(1);
+    });
+
     it('una factura en borrador no se puede cobrar desde la lista', async () => {
       const doc = await factura('Ana', 'borrador');
       const { c } = await montar();

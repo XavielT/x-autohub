@@ -15,11 +15,16 @@ describe('facturas vencidas', () => {
     expect(overdueDays(inv({ validUntil: '2026-11-26' }), '2026-11-26')).toBe(0);
   });
 
-  it('sin fecha, pagada, anulada o en borrador nunca se marca vencida', () => {
+  it('sin fecha, saldada, anulada o en borrador nunca se marca vencida', () => {
     expect(overdueDays(inv({ validUntil: null }), '2026-11-26')).toBe(0);
-    expect(overdueDays(inv({ status: 'pagada' }), '2026-11-26')).toBe(0);
+    expect(overdueDays(inv({ status: 'pagada', paid: 1000 }), '2026-11-26')).toBe(0);
     expect(overdueDays(inv({ status: 'anulada' }), '2026-11-26')).toBe(0);
     expect(overdueDays(inv({ status: 'borrador' }), '2026-11-26')).toBe(0);
+  });
+
+  it('una "pagada" que conserva saldo (se marcó a mano, sin abonos) sigue contando como por cobrar', () => {
+    expect(isOpenInvoice(inv({ status: 'pagada', paid: 0 }))).toBe(true);
+    expect(isOpenInvoice(inv({ status: 'pagada', paid: 1000 }))).toBe(false);
   });
 
   it('con el saldo en cero no está vencida', () => {

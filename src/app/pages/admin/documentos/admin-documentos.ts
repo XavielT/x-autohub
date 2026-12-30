@@ -166,7 +166,7 @@ export class AdminDocumentos implements OnInit {
 
   /** Lo que falta por cobrar de todas las facturas emitidas (las cuentas por cobrar). */
   readonly receivable = computed(() => {
-    const open = this.documents().filter((d) => d.kind === 'factura' && d.status === 'emitida' && d.total - d.paid > 0.004);
+    const open = this.documents().filter((d) => isOpenInvoice(d));
     return { total: round2(open.reduce((sum, d) => sum + (d.total - d.paid), 0)), count: open.length };
   });
 
@@ -306,7 +306,7 @@ export class AdminDocumentos implements OnInit {
       if (f === 'porFacturar') return this.isToInvoice(d);
       if (f === 'vencidas') return this.daysLate(d) > 0;
       if (f === 'porCobrar') return isOpenInvoice(d);
-      if (f === 'pagadas') return d.kind === 'factura' && d.status === 'pagada';
+      if (f === 'pagadas') return d.kind === 'factura' && d.status === 'pagada' && !isOpenInvoice(d);
       return d.kind === f;
     });
   });
@@ -331,7 +331,7 @@ export class AdminDocumentos implements OnInit {
     );
   }
 
-  readonly paidCount = computed(() => this.documents().filter((d) => d.kind === 'factura' && d.status === 'pagada').length);
+  readonly paidCount = computed(() => this.documents().filter((d) => d.kind === 'factura' && d.status === 'pagada' && !isOpenInvoice(d)).length);
 
   /** Cuántas cotizaciones aceptadas esperan su factura (el número del filtro "Por facturar"). */
   readonly toInvoiceCount = computed(() => this.documents().filter((d) => this.isToInvoice(d)).length);
@@ -435,6 +435,16 @@ export class AdminDocumentos implements OnInit {
 
   changeStatus(doc: BusinessDocument, event: Event): void {
     const status = value(event) as DocumentStatus;
+    // "Pagada" no se escribe a mano: sale del saldo. Elegirla en una factura registra el abono por lo que falta.
+    if (doc.kind === 'factura' && status === 'pagada') {
+      if (doc.status === 'borrador') {
+        this.toast.show('Emite la factura antes de cobrarla.', 'error');
+        this.reload();
+      } else {
+        this.payOwed(doc);
+      }
+      return;
+    }
     this.docs.setStatus(doc, status).subscribe({
       next: () => {
         this.reload();
@@ -1248,6 +1258,11 @@ export class AdminDocumentos implements OnInit {
       this.confirmingPayId.set(doc.id);
       return;
     }
+    this.payOwed(doc);
+  }
+
+  /** Registra un abono de hoy por todo el saldo, con el método elegido en la tarjeta. */
+  private payOwed(doc: BusinessDocument): void {
     this.payingId.set(doc.id);
     const payment = { id: newPaymentId(), date: todayIso(), amount: this.owedOf(doc), method: this.quickMethodFor(doc), note: '' };
     this.docs.addPayment(doc, payment).subscribe({
@@ -1261,6 +1276,7 @@ export class AdminDocumentos implements OnInit {
         this.payingId.set(null);
         this.confirmingPayId.set(null);
         this.toast.show(error.message, 'error');
+        this.reload();
       },
     });
   }

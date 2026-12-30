@@ -253,7 +253,7 @@ export class BusinessDocumentService {
    * `paid` no se manda: lo calcula la base como la suma de los abonos (0066).
    */
   addPayment(doc: BusinessDocument, payment: DocumentPayment): Observable<BusinessDocument> {
-    if (doc.kind !== 'factura' || doc.status !== 'emitida') {
+    if (doc.kind !== 'factura' || (doc.status !== 'emitida' && doc.status !== 'pagada')) {
       return throwError(() => new Error('Solo se cobra una factura emitida.'));
     }
     const invalid = validatePayment(payment, round2(doc.total - doc.paid));

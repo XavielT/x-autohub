@@ -18,6 +18,7 @@ import {
   VehicleSelection,
 } from '../../../../shared/models/business-document.model';
 import { searchCustomers } from '../../../../shared/utils/document-customers';
+import { isOpenInvoice } from '../../../../shared/utils/document-overdue';
 import { round2 } from '../../../../shared/utils/document-totals';
 import { buildWaLink } from '../../../../shared/utils/whatsapp';
 
@@ -141,7 +142,7 @@ export class AdminClientes implements OnInit {
 
   /** Lo que falta por cobrar de una factura emitida (0 en todo lo demás). */
   owedOf(doc: BusinessDocument): number {
-    return doc.kind === 'factura' && doc.status === 'emitida' ? Math.max(0, round2(doc.total - doc.paid)) : 0;
+    return isOpenInvoice(doc) ? Math.max(0, round2(doc.total - doc.paid)) : 0;
   }
 
   /** Resumen de los documentos de un cliente: cuántos, cuánto se le ha facturado y cuánto debe. */
