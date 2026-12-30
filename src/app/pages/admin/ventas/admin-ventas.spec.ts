@@ -54,6 +54,16 @@ describe('AdminVentas', () => {
     expect(el.textContent).toContain('Sin teléfono');
   });
 
+  it('la mercancía con existencias que no se ha vendido sale como parada, y la que se vendió hoy no', async () => {
+    const { c, el } = await montar([order({ items: [{ id: 1, name: 'Vendida', unitPrice: 500, quantity: 1, partId: 1 }] as AdminOrderModel['items'] })]);
+
+    const slow = c.slow();
+    expect(slow.length).toBeGreaterThan(0);
+    expect(slow.some((r) => r.partId === 1)).toBe(false);
+    expect(c.slowTotal()).toBeGreaterThan(0);
+    expect(el.textContent).toContain('Mercancía sin movimiento');
+  });
+
   it('lo más vendido sale ordenado y sin costo dice que falta', async () => {
     const { c, el } = await montar([order({})]);
 

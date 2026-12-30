@@ -75,6 +75,26 @@
       </ul>
     }
 
+    @if (slow().length > 0) {
+      <h3 class="tl__name">Mercancía sin movimiento</h3>
+      <p class="tl__sub">Piezas con existencias que no se venden desde hace más de {{ slowDays }} días. Tienen RD$ {{ slowTotal() | number:'1.0-0' }} parados (a costo cuando se conoce, si no a precio de venta). Una pieza nueva sin ventas también sale aquí.</p>
+      <ul class="tl__list">
+        @for (r of slow(); track r.partId) {
+          <li class="tl__card">
+            <div class="tl__row">
+              <span class="tl__name">{{ r.name }}</span>
+              <strong>RD$ {{ r.tiedUp | number:'1.0-0' }}</strong>
+            </div>
+            <p class="tl__sub">
+              {{ r.units }} {{ r.units === 1 ? 'unidad' : 'unidades' }}
+              @if (!r.atCost) { · A precio de venta (sin costo) }
+              · {{ r.lastSale ? 'Última venta ' + (r.lastSale | date:'dd/MM/yyyy') : 'Nunca se ha vendido' }}
+            </p>
+          </li>
+        }
+      </ul>
+    }
+
     <h3 class="tl__name">Lo más vendido</h3>
     @if (products().length === 0) {
       <p class="tl__empty">No hay ventas en este período.</p>

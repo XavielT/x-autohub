@@ -1,15 +1,19 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { AdminService } from '../../../../shared/services/admin.service';
 import { SiteSettingsService } from '../../../../shared/services/site-settings.service';
 import { PurchaseService } from '../../../../shared/services/purchase.service';
+import { ProductService } from '../../../../shared/services/product.service';
 import { Skeleton } from '../../../../shared/ui/skeleton/skeleton';
 import { AdminOrderModel } from '../../../../shared/models/admin-order.model';
 import { Purchase } from '../../../../shared/models/purchase.model';
+import { ProductModel, ProductVariantModel } from '../../../../shared/models/product.model';
 import { todayIso } from '../../../../shared/utils/document-totals';
 import { PERIODS, PERIOD_LABELS, PeriodId, percentChange, periodRange, previousRange } from '../../../../shared/utils/finance-summary';
+import { SLOW_STOCK_DAYS, slowStock } from '../../../../shared/utils/slow-stock';
+import { stockValue } from '../../../../shared/utils/stock-value';
 import { UnpaidOrder, awaitingPayment, lastCosts, marginEstimate, salesSummary, topProducts, unpaidOrders, unpaidReminderLink } from '../../../../shared/utils/sales-report';
 
 /**
@@ -19,7 +23,7 @@ import { UnpaidOrder, awaitingPayment, lastCosts, marginEstimate, salesSummary, 
  */
 @Component({
   selector: 'app-admin-ventas',
-  imports: [DecimalPipe, RouterLink, Skeleton],
+  imports: [DatePipe, DecimalPipe, RouterLink, Skeleton],
   templateUrl: './admin-ventas.html',
   styleUrl: './admin-ventas.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,6 +32,7 @@ export class AdminVentas implements OnInit {
   private readonly admin = inject(AdminService);
   private readonly purchasesApi = inject(PurchaseService);
   private readonly settings = inject(SiteSettingsService);
+  private readonly productsApi = inject(ProductService);
 
   readonly periods = PERIODS;
   readonly periodLabels = PERIOD_LABELS;
@@ -38,6 +43,9 @@ export class AdminVentas implements OnInit {
   readonly loadError = signal(false);
   readonly orders = signal<AdminOrderModel[]>([]);
   readonly purchases = signal<Purchase[]>([]);
+  private readonly catalog = signal<ProductModel[]>([]);
+  private readonly variants = signal<ProductVariantModel[]>([]);
+  readonly slowDays = SLOW_STOCK_DAYS;
   private readonly businessName = signal('');
 
   readonly range = computed(() => periodRange(this.period(), this.today));
@@ -56,6 +64,9 @@ export class AdminVentas implements OnInit {
   readonly unpaid = computed(() => unpaidOrders(this.orders(), this.today));
   readonly products = computed(() => topProducts(this.orders(), this.range(), lastCosts(this.purchases()), 10));
   readonly margin = computed(() => marginEstimate(this.products()));
+  /** Mercancía con existencias que no se ha vendido en ${SLOW_STOCK_DAYS} días (de hoy, sin importar el período). */
+  readonly slow = computed(() => slowStock(stockValue(this.catalog(), this.variants(), this.purchases()).rows, this.orders(), this.today));
+  readonly slowTotal = computed(() => this.slow().reduce((sum, r) => sum + r.tiedUp, 0));
 
   ngOnInit(): void {
     this.load();
@@ -68,6 +79,20 @@ export class AdminVentas implements OnInit {
     return unpaidReminderLink(row.order, this.businessName() || 'X AutoHub', origin ? `${origin}/pedido/${row.order.id}` : '');
   }
 
+  /** El catálogo es un extra: sin él Ventas se ve igual, solo que sin la mercancía parada. */
+  private loadCatalog(): void {
+    this.productsApi
+      .getAll()
+      .pipe(catchError(() => of([] as ProductModel[])))
+      .subscribe((products) => {
+        this.catalog.set(products);
+        this.productsApi
+          .getVariantsFor(products.filter((p) => p.hasVariants).map((p) => p.id))
+          .pipe(catchError(() => of([] as ProductVariantModel[])))
+          .subscribe((variants) => this.variants.set(variants));
+      });
+  }
+
   load(): void {
     this.isLoading.set(true);
     this.loadError.set(false);
@@ -78,6 +103,7 @@ export class AdminVentas implements OnInit {
         this.orders.set(orders);
         this.purchases.set(purchases);
         this.isLoading.set(false);
+        this.loadCatalog();
       },
       error: () => {
         this.isLoading.set(false);
