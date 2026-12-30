@@ -1,5 +1,6 @@
 import { BusinessDocument, PAYMENT_METHOD_LABELS } from '../models/business-document.model';
 import { BusinessExpense, EXPENSE_CATEGORY_LABELS } from '../models/business-expense.model';
+import { StoreSale } from './store-income';
 import { PDF_PAGE, PdfColor, PdfDoc, approxTextWidth } from './simple-pdf';
 import { AGING_LABELS, AgingBucket, DateRange, FinanceSummary, inRange } from './finance-summary';
 
@@ -22,7 +23,7 @@ export function csvCell(value: string | number): string {
 
 export interface MovementRow {
   date: string;
-  type: 'Cobro' | 'Gasto';
+  type: 'Cobro' | 'Venta tienda' | 'Gasto';
   concept: string;
   detail: string;
   method: string;
@@ -33,8 +34,13 @@ export interface MovementRow {
 }
 
 /** Los cobros y gastos del período, del más viejo al más reciente. Una factura anulada o en borrador no cuenta (igual que el resumen). */
-export function movements(documents: readonly BusinessDocument[], expenses: readonly BusinessExpense[], range: DateRange): MovementRow[] {
+export function movements(documents: readonly BusinessDocument[], expenses: readonly BusinessExpense[], range: DateRange, store: readonly StoreSale[] = []): MovementRow[] {
   const rows: MovementRow[] = [];
+
+  for (const s of store) {
+    if (!(s.amount > 0) || !inRange(s.date, range)) continue;
+    rows.push({ date: s.date, type: 'Venta tienda', concept: `${s.code} · ${s.customer}`, detail: '', method: 'Tienda en línea', income: s.amount, outgo: null });
+  }
 
   for (const doc of documents) {
     if (doc.kind !== 'factura' || doc.status === 'anulada' || doc.status === 'borrador') continue;
@@ -174,7 +180,11 @@ export function buildFinancePdf(input: FinancePdfInput): Uint8Array {
   };
 
   heading('Resultado del período');
-  row(`Cobrado (${summary.paymentsCount} ${summary.paymentsCount === 1 ? 'pago' : 'pagos'})`, money(summary.collected));
+  row(`Cobrado (${summary.paymentsCount} ${summary.paymentsCount === 1 ? 'pago' : 'pagos'}${summary.storeCount > 0 ? ` y ${summary.storeCount} ${summary.storeCount === 1 ? 'venta' : 'ventas'} de la tienda` : ''})`, money(summary.collected));
+  if (summary.storeCollected > 0) {
+    row('  Taller (abonos de facturas)', money(summary.workshopCollected), GRAY);
+    row('  Tienda en línea', money(summary.storeCollected), GRAY);
+  }
   row('Gastos', money(summary.expenses));
   row(summary.net < 0 ? 'Pérdida' : 'Utilidad', money(summary.net), summary.net < 0 ? RED : GREEN, true);
   row('Facturado en el período', money(summary.invoiced), GRAY);

@@ -27,11 +27,22 @@
       <button type="button" class="tl__btn tl__btn--ghost" (click)="exportPdf()">Descargar PDF</button>
     </div>
 
+    @if (hasStoreSales()) {
+      <label class="fin__store-toggle">
+        <input type="checkbox" name="includeStore" [checked]="includeStore()" (change)="setIncludeStore($event)" />
+        <span>Sumar las ventas de la tienda en línea a lo cobrado <small class="tl__muted">(pedidos con el pago confirmado, el día en que se confirmó)</small></span>
+      </label>
+    }
+
     <div class="fin__kpis">
       <article class="tl__card fin__kpi">
         <span class="fin__kpi-label">Cobrado</span>
         <strong class="fin__kpi-value">RD$ {{ summary().collected | number:'1.2-2' }}</strong>
-        <span class="tl__muted">{{ summary().paymentsCount }} {{ summary().paymentsCount === 1 ? 'pago' : 'pagos' }}</span>
+        @if (summary().storeCollected > 0) {
+          <span class="tl__muted">Taller RD$ {{ summary().workshopCollected | number:'1.2-2' }} · Tienda RD$ {{ summary().storeCollected | number:'1.2-2' }} ({{ summary().storeCount }} {{ summary().storeCount === 1 ? 'venta' : 'ventas' }})</span>
+        } @else {
+          <span class="tl__muted">{{ summary().paymentsCount }} {{ summary().paymentsCount === 1 ? 'pago' : 'pagos' }}</span>
+        }
         @if (changeText(changes().collected); as text) { <span class="fin__change" [class.is-up]="(changes().collected ?? 0) > 0" [class.is-down]="(changes().collected ?? 0) < 0">{{ text }}</span> }
       </article>
       <article class="tl__card fin__kpi">
@@ -57,14 +68,17 @@
       <p class="tl__muted">Este mes todavía no termina: se compara contra el mes anterior completo.</p>
     }
 
-    @if (summary().collectedByMethod.length > 0 || categoryShare().length > 0) {
+    @if (summary().collectedByMethod.length > 0 || summary().storeCollected > 0 || categoryShare().length > 0) {
       <div class="fin__split">
-        @if (summary().collectedByMethod.length > 0) {
+        @if (summary().collectedByMethod.length > 0 || summary().storeCollected > 0) {
           <div class="tl__card">
             <h3 class="tl__name">Cobrado por método</h3>
             <ul class="fin__rows">
               @for (m of summary().collectedByMethod; track m.method) {
                 <li><span>{{ methodLabels[m.method] }}</span><strong>RD$ {{ m.amount | number:'1.2-2' }}</strong></li>
+              }
+              @if (summary().storeCollected > 0) {
+                <li><span>Tienda en línea</span><strong>RD$ {{ summary().storeCollected | number:'1.2-2' }}</strong></li>
               }
             </ul>
           </div>
@@ -185,7 +199,7 @@
       </div>
     </section>
 
-    <app-finance-targets [documents]="documents()" [expenses]="expenses()" />
+    <app-finance-targets [documents]="documents()" [expenses]="expenses()" [store]="storeEntries()" />
 
     @if (toBill().length > 0) {
       <section class="fin__section" aria-labelledby="fin-tobill">

@@ -2,6 +2,8 @@
 
 @include taller-base;
 
+.fin__store-toggle { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 12px; cursor: pointer; }
+.fin__store-toggle input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
 .fin__kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .fin__kpi { display: flex; flex-direction: column; gap: 4px; }
 .fin__kpi-label { font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-soft); }

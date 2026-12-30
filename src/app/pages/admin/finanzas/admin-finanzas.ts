@@ -24,6 +24,9 @@ import { newPaymentId, PAYMENT_METHODS, paymentDateProblem } from '../../../../s
 import { round2, todayIso } from '../../../../shared/utils/document-totals';
 import { overdueDays } from '../../../../shared/utils/document-overdue';
 import { validateExpenseDraft } from '../../../../shared/utils/expense-rules';
+import { AdminService } from '../../../../shared/services/admin.service';
+import { AdminOrderModel } from '../../../../shared/models/admin-order.model';
+import { storeSales } from '../../../../shared/utils/store-income';
 import { buildFinancePdf, financeCsv, movements } from '../../../../shared/utils/finance-export';
 import { overdueReminderLink } from '../../../../shared/utils/document-whatsapp';
 import {
@@ -41,6 +44,16 @@ import {
   quotesToInvoice,
   summarize,
 } from '../../../../shared/utils/finance-summary';
+
+const STORE_KEY = 'x-autohub.financeIncludeStore';
+
+function readIncludeStore(): boolean {
+  try {
+    return localStorage.getItem(STORE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
 
 const blankExpense = (): ExpenseDraft => ({
   id: null,
@@ -81,6 +94,7 @@ export class AdminFinanzas implements OnInit {
   private readonly documentsApi = inject(BusinessDocumentService);
   private readonly expensesApi = inject(BusinessExpenseService);
   private readonly purchasesApi = inject(PurchaseService);
+  private readonly adminApi = inject(AdminService);
   private readonly toast = inject(ToastService);
   private readonly settings = inject(SiteSettingsService);
 
@@ -92,6 +106,23 @@ export class AdminFinanzas implements OnInit {
   readonly methodLabels = PAYMENT_METHOD_LABELS;
 
   readonly documents = signal<BusinessDocument[]>([]);
+  /** Los pedidos de la tienda: un extra. Si no cargan, Finanzas se ve igual que antes (solo taller). */
+  private readonly orders = signal<AdminOrderModel[]>([]);
+  /** ¿Se suman las ventas de la tienda a lo cobrado? Se recuerda en este navegador; por defecto sí. */
+  readonly includeStore = signal(readIncludeStore());
+  /** Las ventas de la tienda que cuentan hoy (vacío si se apagó la opción). */
+  readonly storeEntries = computed(() => (this.includeStore() ? storeSales(this.orders()) : []));
+  readonly hasStoreSales = computed(() => this.orders().length > 0 && storeSales(this.orders()).length > 0);
+
+  setIncludeStore(event: Event): void {
+    const on = (event.target as HTMLInputElement).checked;
+    this.includeStore.set(on);
+    try {
+      localStorage.setItem(STORE_KEY, on ? '1' : '0');
+    } catch {
+      /* sin almacenamiento: la elección solo dura esta visita */
+    }
+  }
   readonly expenses = signal<BusinessExpense[]>([]);
   /** Las compras a proveedores: solo para decir cuánto se debe. Si no cargan, esa sección simplemente no sale. */
   readonly purchases = signal<Purchase[]>([]);
@@ -105,13 +136,13 @@ export class AdminFinanzas implements OnInit {
   readonly today = todayIso();
 
   readonly range = computed(() => periodRange(this.period(), this.today));
-  readonly summary = computed(() => summarize(this.documents(), this.expenses(), this.range()));
+  readonly summary = computed(() => summarize(this.documents(), this.expenses(), this.range(), this.storeEntries()));
 
   /** El período con el que se compara (el anterior), o `null` si no tiene (Todo). */
   readonly previousPeriod = computed(() => previousRange(this.period(), this.today));
   readonly previousSummary = computed(() => {
     const range = this.previousPeriod();
-    return range ? summarize(this.documents(), this.expenses(), range) : null;
+    return range ? summarize(this.documents(), this.expenses(), range, this.storeEntries()) : null;
   });
 
   /** Cuánto cambió cada cifra contra el período anterior, en por ciento (`null` = no hay con qué comparar). */
@@ -128,7 +159,7 @@ export class AdminFinanzas implements OnInit {
   // --- Tendencia ---
   /** Cuántos meses mira la gráfica. */
   readonly trendMonths = signal<6 | 12>(6);
-  readonly trend = computed(() => monthlyTrend(this.documents(), this.expenses(), this.today, this.trendMonths()));
+  readonly trend = computed(() => monthlyTrend(this.documents(), this.expenses(), this.today, this.trendMonths(), this.storeEntries()));
   /** La barra más alta marca la escala: así cada barra es una parte de ese máximo. */
   readonly trendMax = computed(() => Math.max(1, ...this.trend().flatMap((t) => [t.collected, t.expenses])));
 
@@ -186,9 +217,11 @@ export class AdminFinanzas implements OnInit {
       documents: this.documentsApi.list(),
       expenses: this.expensesApi.list(),
       purchases: this.purchasesApi.list().pipe(catchError(() => of([] as Purchase[]))),
+      orders: this.adminApi.getOrders().pipe(catchError(() => of([] as AdminOrderModel[]))),
     }).subscribe({
-      next: ({ documents, expenses, purchases }) => {
+      next: ({ documents, expenses, purchases, orders }) => {
         this.documents.set(documents);
+        this.orders.set(orders);
         this.expenses.set(expenses);
         this.purchases.set(purchases);
         this.loadFailed.set(false);
@@ -225,7 +258,7 @@ export class AdminFinanzas implements OnInit {
   // --- Exportar ---
 
   exportCsv(): void {
-    const rows = movements(this.documents(), this.expenses(), this.range());
+    const rows = movements(this.documents(), this.expenses(), this.range(), this.storeEntries());
     if (rows.length === 0) {
       this.toast.show('No hay cobros ni gastos en este período para exportar.', 'error');
       return;

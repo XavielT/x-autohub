@@ -2,10 +2,14 @@ import { BusinessDocument, PaymentMethod } from '../models/business-document.mod
 import { BusinessExpense, ExpenseCategory } from '../models/business-expense.model';
 import { addDaysIso, round2 } from './document-totals';
 import { isOpenInvoice, overdueDays } from './document-overdue';
+import { StoreSale } from './store-income';
 
 /**
  * Las cuentas del negocio, a la manera de caja: **lo cobrado cuenta el día del abono, no el de la factura**, y lo gastado el
  * día del gasto. La utilidad es la diferencia. Nada de esto se guarda: se calcula al abrir la pantalla.
+ *
+ * Las ventas de la tienda en línea (`StoreSale`, ya con el pago confirmado) son un ingreso aparte que se suma a lo cobrado el día en
+ * que se confirmó el pago; `workshopCollected` y `storeCollected` dicen de dónde vino cada parte. Sin ellas, todo queda como antes.
  *
  * Una factura anulada no cuenta (ni su facturado ni sus abonos): si ya se había cobrado algo, devolverlo es un gasto que se
  * anota aparte. Las cotizaciones no cuentan: no son dinero.
@@ -102,8 +106,14 @@ export interface CategoryTotal {
 }
 
 export interface FinanceSummary {
-  /** Lo que se cobró en el período (abonos con fecha dentro). */
+  /** Lo que se cobró en el período: abonos del taller con fecha dentro, más las ventas de la tienda si se incluyen. */
   collected: number;
+  /** La parte de `collected` que son abonos de facturas del taller. */
+  workshopCollected: number;
+  /** La parte de `collected` que son ventas de la tienda en línea (0 si no se incluyen). */
+  storeCollected: number;
+  /** Cuántas ventas de la tienda entraron en el período. */
+  storeCount: number;
   /** Cuántos abonos fueron. */
   paymentsCount: number;
   /** Lo que se facturó en el período (facturas emitidas o pagadas con fecha de emisión dentro). */
@@ -121,6 +131,7 @@ export function summarize(
   documents: readonly BusinessDocument[],
   expenses: readonly BusinessExpense[],
   range: DateRange,
+  store: readonly StoreSale[] = [],
 ): FinanceSummary {
   const methods = new Map<PaymentMethod, number>();
   let collected = 0;
@@ -138,6 +149,9 @@ export function summarize(
     }
   }
 
+  const storeInRange = store.filter((s) => s.amount > 0 && inRange(s.date, range));
+  const storeTotal = storeInRange.reduce((sum, s) => sum + s.amount, 0);
+
   const categories = new Map<ExpenseCategory, number>();
   let spent = 0;
   for (const e of expenses) {
@@ -149,11 +163,14 @@ export function summarize(
   const byAmountDesc = <T extends { amount: number }>(a: T, b: T) => b.amount - a.amount;
 
   return {
-    collected: round2(collected),
+    collected: round2(collected + storeTotal),
+    workshopCollected: round2(collected),
+    storeCollected: round2(storeTotal),
+    storeCount: storeInRange.length,
     paymentsCount,
     invoiced: round2(invoiced),
     expenses: round2(spent),
-    net: round2(collected - spent),
+    net: round2(collected + storeTotal - spent),
     collectedByMethod: [...methods].map(([method, amount]) => ({ method, amount: round2(amount) })).sort(byAmountDesc),
     expensesByCategory: [...categories].map(([category, amount]) => ({ category, amount: round2(amount) })).sort(byAmountDesc),
   };
@@ -187,13 +204,14 @@ export function monthlyTrend(
   expenses: readonly BusinessExpense[],
   today: string,
   months: number,
+  store: readonly StoreSale[] = [],
 ): MonthTrend[] {
   const current = today.slice(0, 7);
   return Array.from({ length: months }, (_, i) => {
     const month = addMonths(current, i - (months - 1));
     const [y, m] = month.split('-').map(Number);
     const range = { from: `${month}-01`, to: `${month}-${pad(lastDay(y, m))}` };
-    const s = summarize(documents, expenses, range);
+    const s = summarize(documents, expenses, range, store);
     return { month, label: `${SHORT_MONTHS[m - 1]} ${String(y).slice(2)}`, collected: s.collected, expenses: s.expenses, net: s.net };
   });
 }

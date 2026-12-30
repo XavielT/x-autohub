@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/models/business-expense.model';
 import { todayIso } from '../../../../../shared/utils/document-totals';
 import { periodRange, summarize } from '../../../../../shared/utils/finance-summary';
+import { StoreSale } from '../../../../../shared/utils/store-income';
 import { BudgetState, budgetState, targetProgress, targetsFromInputs, validateTargetInputs } from '../../../../../shared/utils/finance-targets';
 
 interface BudgetRow {
@@ -43,6 +44,8 @@ export class FinanceTargetsPanel implements OnInit {
   private readonly toast = inject(ToastService);
 
   readonly documents = input.required<readonly BusinessDocument[]>();
+  /** Las ventas de la tienda que Finanzas está sumando a lo cobrado (vacío si se apagó o no hay). */
+  readonly store = input<readonly StoreSale[]>([]);
   readonly expenses = input.required<readonly BusinessExpense[]>();
 
   readonly categories = EXPENSE_CATEGORIES;
@@ -55,7 +58,7 @@ export class FinanceTargetsPanel implements OnInit {
   readonly editing = signal<Partial<Record<FinanceTargetKey, string>> | null>(null);
   readonly isSaving = signal(false);
 
-  private readonly month = computed(() => summarize(this.documents(), this.expenses(), periodRange('mes', this.today)));
+  private readonly month = computed(() => summarize(this.documents(), this.expenses(), periodRange('mes', this.today), this.store()));
 
   readonly income = computed(() => {
     const target = this.targets().income;

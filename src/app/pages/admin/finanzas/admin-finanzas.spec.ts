@@ -3,6 +3,9 @@ import { signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { AdminFinanzas } from './admin-finanzas';
+import { of } from 'rxjs';
+import { AdminService } from '../../../../shared/services/admin.service';
+import { AdminOrderModel } from '../../../../shared/models/admin-order.model';
 import { AuthService } from '../../../../shared/services/auth.service';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { PurchaseService } from '../../../../shared/services/purchase.service';
@@ -11,19 +14,23 @@ import { BusinessExpenseService } from '../../../../shared/services/business-exp
 import { RecurringExpenseService } from '../../../../shared/services/recurring-expense.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { draftFromTemplate } from '../../../../shared/utils/document-templates';
+import { movements } from '../../../../shared/utils/finance-export';
 import { addDaysIso, todayIso } from '../../../../shared/utils/document-totals';
 
 describe('AdminFinanzas (/admin/finanzas)', () => {
   const toast = { show: vi.fn() };
   const input = (value: string) => ({ target: { value } }) as unknown as Event;
   const today = todayIso();
+  let orders: AdminOrderModel[] = [];
 
   beforeEach(() => {
     localStorage.clear();
     toast.show.mockReset();
+    orders = [];
     TestBed.configureTestingModule({
       providers: [
         { provide: ToastService, useValue: toast },
+        { provide: AdminService, useValue: { getOrders: () => of(orders) } },
         { provide: AuthService, useValue: { user: signal(null) } },
       ],
     });
@@ -59,6 +66,40 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
     expect(c.receivable()).toBe(0);
     expect(el.textContent).toContain('No hay facturas con saldo pendiente');
     expect(el.textContent).toContain('No hay gastos en este período');
+  });
+
+  describe('ventas de la tienda', () => {
+    const sale = (over: Partial<AdminOrderModel>): AdminOrderModel =>
+      ({ id: 'o1', orderNumber: 9, fullName: 'Ana', status: 'delivered', total: 2000, createdAt: new Date(), paymentConfirmedAt: new Date(), items: [], ...over }) as AdminOrderModel;
+
+    it('se suman a lo cobrado, con el desglose Taller y Tienda, y se pueden apagar', async () => {
+      orders = [sale({}), sale({ id: 'o2', orderNumber: 10, status: 'awaiting_payment', total: 700 })];
+      const { c, fixture, el } = await montar();
+
+      expect(c.summary()).toMatchObject({ collected: 2000, workshopCollected: 0, storeCollected: 2000, storeCount: 1 });
+      expect(el.textContent).toContain('Tienda RD$ 2,000.00');
+      expect(el.textContent).toContain('Tienda en línea');
+
+      c.setIncludeStore({ target: { checked: false } } as unknown as Event);
+      fixture.detectChanges();
+      expect(c.summary().collected).toBe(0);
+      expect(localStorage.getItem('x-autohub.financeIncludeStore')).toBe('0');
+    });
+
+    it('sin ventas pagadas no sale el interruptor ni el desglose', async () => {
+      orders = [sale({ status: 'awaiting_payment' })];
+      const { c, el } = await montar();
+
+      expect(c.hasStoreSales()).toBe(false);
+      expect(el.textContent).not.toContain('Sumar las ventas de la tienda');
+    });
+
+    it('lo exportado también lleva las ventas de la tienda', async () => {
+      orders = [sale({})];
+      const { c } = await montar();
+      const rows = movements(c.documents(), c.expenses(), c.range(), c.storeEntries());
+      expect(rows).toEqual([expect.objectContaining({ type: 'Venta tienda', income: 2000 })]);
+    });
   });
 
   it('lista lo que falta por cobrar con su atraso, las más atrasadas primero', async () => {

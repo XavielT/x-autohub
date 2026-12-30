@@ -221,3 +221,30 @@ describe('finanzas: cotizaciones por facturar', () => {
     expect(quotesToInvoice([q, doc({ id: 'f1', sourceId: 'c1', status: 'anulada' })]).map((d) => d.id)).toEqual(['c1']);
   });
 });
+
+describe('finanzas: ventas de la tienda', () => {
+  const store = [
+    { date: '2026-12-04', amount: 1500.5, code: 'Pedido #5', customer: 'Ana' },
+    { date: '2026-11-20', amount: 800, code: 'Pedido #4', customer: 'Luis' },
+  ];
+  const december = { from: '2026-12-01', to: '2026-12-31' };
+
+  it('se suman a lo cobrado del período en que se confirmó el pago, y el desglose dice de dónde vino', () => {
+    const s = summarize([], [], december, store);
+    expect(s).toMatchObject({ collected: 1500.5, workshopCollected: 0, storeCollected: 1500.5, storeCount: 1, net: 1500.5 });
+  });
+
+  it('la utilidad resta los gastos de lo cobrado en total', () => {
+    const expense = { date: '2026-12-10', amount: 500, category: 'repuestos', method: 'efectivo', vendor: '', note: '' } as unknown as BusinessExpense;
+    expect(summarize([], [expense], december, store).net).toBe(1000.5);
+  });
+
+  it('sin ventas de tienda todo queda como antes', () => {
+    expect(summarize([], [], december)).toMatchObject({ collected: 0, storeCollected: 0, storeCount: 0 });
+  });
+
+  it('la tendencia mensual también las suma', () => {
+    const trend = monthlyTrend([], [], '2026-12-30', 2, store);
+    expect(trend.map((t) => t.collected)).toEqual([800, 1500.5]);
+  });
+});
