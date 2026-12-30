@@ -52,3 +52,30 @@ export function overdueReminderMessage(doc: WhatsAppDocument, businessName: stri
 export function overdueReminderLink(doc: WhatsAppDocument, businessName: string, days: number): string {
   return buildWaLink(doc.customerPhone, overdueReminderMessage(doc, businessName, days));
 }
+
+/** Lo que dice el mensaje de un recibo: un abono de una factura. */
+export interface WhatsAppReceipt {
+  /** `FAC-0003-2`. */
+  number: string;
+  invoiceCode: string;
+  customerName: string;
+  customerPhone: string;
+  amount: number;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  /** Lo que queda por cobrar después de este pago. */
+  balanceAfter: number;
+}
+
+/** El mensaje que acompaña al recibo cuando se lo mandas al cliente. El PDF del recibo lo adjuntas tú en la conversación. */
+export function receiptWhatsAppMessage(r: WhatsAppReceipt, businessName: string): string {
+  const first = r.customerName.trim().split(/\s+/)[0] ?? '';
+  const hello = first ? `Hola ${first}, ` : 'Hola, ';
+  const rest = r.balanceAfter > 0 ? ` Queda pendiente ${money(r.balanceAfter)}.` : ' Con este pago la factura queda saldada.';
+  return `${hello}recibimos tu pago de ${money(r.amount)} del ${dmy(r.date)} para la factura ${r.invoiceCode} de ${businessName}. Te comparto el recibo ${r.number}.${rest} ¡Gracias!`;
+}
+
+/** Enlace a WhatsApp del cliente con el mensaje del recibo, o cadena vacía si no trae teléfono. */
+export function receiptWhatsAppLink(r: WhatsAppReceipt, businessName: string): string {
+  return buildWaLink(r.customerPhone, receiptWhatsAppMessage(r, businessName));
+}

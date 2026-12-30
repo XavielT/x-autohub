@@ -65,7 +65,7 @@ import {
   sortBySection,
   uniqueTitle,
 } from '../../../../shared/utils/document-sections';
-import { documentWhatsAppLink, overdueReminderLink } from '../../../../shared/utils/document-whatsapp';
+import { documentWhatsAppLink, overdueReminderLink, receiptWhatsAppLink } from '../../../../shared/utils/document-whatsapp';
 import { isOpenInvoice } from '../../../../shared/utils/document-overdue';
 import { customerKey, searchCustomers } from '../../../../shared/utils/document-customers';
 import { BusinessCustomerService } from '../../../../shared/services/business-customer.service';
@@ -1407,6 +1407,20 @@ export class AdminDocumentos implements OnInit {
   showReceipt(id: string): void {
     this.receiptId.set(this.receiptId() === id ? null : id);
   }
+
+  /** El enlace de WhatsApp con el mensaje del recibo abierto (vacío si el cliente no tiene teléfono). */
+  readonly receiptWhatsApp = computed(() => {
+    const id = this.receiptId();
+    const d = this.draft();
+    const code = this.saved()?.code;
+    if (!id || !d || !code) return '';
+    const r = receiptOf(computeTotals({ ...d, items: d.items.filter((i) => i.description.trim()) }).total, d.payments, id);
+    if (!r) return '';
+    return receiptWhatsAppLink(
+      { number: `${code}-${r.number}`, invoiceCode: code, customerName: d.customerName, customerPhone: d.customerPhone, amount: r.payment.amount, date: r.payment.date, balanceAfter: r.balanceAfter },
+      this.profile().legalName,
+    );
+  });
 
   /** El número del recibo abierto (`FAC-0003-2`), para el título del archivo. */
   private receiptNumber(): string {

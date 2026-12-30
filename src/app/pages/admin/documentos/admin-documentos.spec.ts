@@ -195,6 +195,7 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       expect(text).toContain('Recibo de pago');
       expect(text).toContain(`${c.documents()[0].code}-1`);
       expect(text).toContain('Pendiente por cobrar');
+      expect(c.receiptWhatsApp()).toBe('');
       c.showReceipt(id);
       expect(c.receiptId()).toBeNull();
     });

@@ -644,8 +644,12 @@
               <div class="tl__row dc__actions">
                 <strong>Recibo del abono</strong>
                 <button type="button" class="tl__btn tl__btn--ghost" (click)="printReceipt()"><app-icon name="printer" [size]="18" /> Imprimir recibo / PDF</button>
+                @if (receiptWhatsApp(); as wa) {
+                  <a class="tl__btn tl__btn--ghost" [href]="wa" target="_blank" rel="noopener"><app-icon name="message" [size]="18" /> Enviar por WhatsApp</a>
+                }
                 <button type="button" class="tl__btn tl__btn--ghost" (click)="receiptId.set(null)">Cerrar</button>
               </div>
+              @if (saved() && !receiptWhatsApp()) { <p class="tl__muted">Agrega el teléfono del cliente y guarda para enviar el recibo por WhatsApp.</p> }
               <app-payment-receipt [doc]="d" [code]="saved()?.code ?? ''" [paymentId]="rid" [profile]="profile()" />
             </div>
           }

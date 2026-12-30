@@ -1,4 +1,4 @@
-import { documentWhatsAppLink, documentWhatsAppMessage, overdueReminderLink, overdueReminderMessage } from './document-whatsapp';
+import { documentWhatsAppLink, documentWhatsAppMessage, overdueReminderLink, overdueReminderMessage, receiptWhatsAppLink, receiptWhatsAppMessage } from './document-whatsapp';
 
 const quote = { kind: 'cotizacion' as const, code: 'COT-0007', customerName: 'Juan Pérez', customerPhone: '809 555 0134', total: 12500, validUntil: '2026-12-11', balance: 0 };
 
@@ -36,5 +36,24 @@ describe('mensaje de WhatsApp de un documento', () => {
     expect(m).toContain('2,500.00');
     expect(overdueReminderLink(f, 'X AutoHub', 6)).toContain('wa.me/18095550134');
     expect(overdueReminderLink({ ...f, customerPhone: '' }, 'X AutoHub', 6)).toBe('');
+  });
+});
+
+describe('mensaje de WhatsApp de un recibo', () => {
+  const r = { number: 'FAC-0003-2', invoiceCode: 'FAC-0003', customerName: 'Ana Pérez', customerPhone: '809-555-0101', amount: 1000, date: '2026-12-20', balanceAfter: 2000 };
+
+  it('dice el pago, la fecha, el número del recibo y lo que queda', () => {
+    const text = receiptWhatsAppMessage(r, 'X AutoHub');
+    expect(text).toContain('Hola Ana');
+    expect(text).toContain('RD$ 1,000.00');
+    expect(text).toContain('20/12/2026');
+    expect(text).toContain('FAC-0003-2');
+    expect(text).toContain('Queda pendiente RD$ 2,000.00');
+  });
+
+  it('si el pago salda la factura, lo dice; sin teléfono no hay enlace', () => {
+    expect(receiptWhatsAppMessage({ ...r, balanceAfter: 0 }, 'X AutoHub')).toContain('queda saldada');
+    expect(receiptWhatsAppLink(r, 'X AutoHub')).toContain('wa.me/');
+    expect(receiptWhatsAppLink({ ...r, customerPhone: '' }, 'X AutoHub')).toBe('');
   });
 });
