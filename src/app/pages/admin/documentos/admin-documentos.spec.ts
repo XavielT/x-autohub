@@ -53,6 +53,32 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       expect(el.textContent).toContain('Marcar pagada');
     });
 
+    it('con un monto menor el botón registra un abono: la factura sigue por cobrar con lo que falta', async () => {
+      const doc = await factura('Ana');
+      const { c } = await montar();
+
+      c.setQuickAmount(doc, input('1200'));
+      expect(c.paysAll(doc)).toBe(false);
+      c.quickPay(doc);
+      c.quickPay(doc);
+      await vi.waitFor(() => expect(c.documents()[0].paid).toBe(1200));
+
+      expect(c.documents()[0]).toMatchObject({ status: 'emitida', paid: 1200 });
+      expect(c.receivable().count).toBe(1);
+      expect(c.quickAmountFor(c.documents()[0])).toBe(1800);
+    });
+
+    it('un monto mayor que el saldo o en cero se rechaza sin cobrar', async () => {
+      const doc = await factura('Ana');
+      const { c } = await montar();
+
+      c.setQuickAmount(doc, input('9999'));
+      c.quickPay(doc);
+      expect(c.confirmingPayId()).toBeNull();
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('no puede ser mayor'), 'error');
+      expect(c.documents()[0].paid).toBe(0);
+    });
+
     it('Marcar pagada pide confirmar y al segundo toque registra el abono: la factura pasa a Pagada', async () => {
       const doc = await factura('Ana');
       const { c } = await montar();

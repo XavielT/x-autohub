@@ -150,6 +150,10 @@
                   </select>
                 </label>
                 <label class="fin__method">
+                  <span class="tl__muted">Monto cobrado (RD$)</span>
+                  <input class="tl__input" type="number" inputmode="decimal" min="0.01" step="0.01" [attr.aria-label]="'Monto cobrado de ' + d.code" [max]="balance(d)" [value]="amountFor(d)" (input)="setSettleAmount(d, $event)" />
+                </label>
+                <label class="fin__method">
                   <span class="tl__muted">Fecha del pago</span>
                   <input class="tl__input" type="date" [attr.aria-label]="'Fecha en que se pagó ' + d.code" [max]="today" [value]="dateFor(d)" (change)="setSettleDate(d, $event)" />
                 </label>
@@ -160,7 +164,7 @@
                 }
                 <button type="button" class="tl__btn" [class.tl__btn--confirm]="confirmingSettleId() === d.id"
                         [disabled]="settlingId() !== null" [attr.aria-busy]="settlingId() === d.id" (click)="settle(d)">
-                  {{ settlingId() === d.id ? 'Guardando…' : confirmingSettleId() === d.id ? '¿Cobrado todo? Toca otra vez' : 'Marcar pagada' }}
+                  {{ settlingId() === d.id ? 'Guardando…' : confirmingSettleId() === d.id ? (paysAll(d) ? '¿Cobrado todo? Toca otra vez' : '¿Registrar abono de RD$ ' + (amountFor(d) | number:'1.2-2') + '? Toca otra vez') : paysAll(d) ? 'Marcar pagada' : 'Registrar abono' }}
                 </button>
               </div>
             </li>

@@ -45,6 +45,7 @@ import { defaultDueDate, overdueDays } from '../../../../shared/utils/document-o
 import {
   PAYMENT_METHODS,
   invoiceStatusProblem,
+  paymentAmountProblem,
   paymentDateProblem,
   lastPaymentDate,
   newPaymentId,
@@ -1291,15 +1292,39 @@ export class AdminDocumentos implements OnInit {
     this.confirmingPayId.set(null);
   }
 
+  /** Lo que el cliente pagó en esta ocasión, por factura (por defecto, todo el saldo). Un monto menor registra un abono. */
+  readonly quickAmount = signal<Record<string, number>>({});
+
+  quickAmountFor(doc: BusinessDocument): number {
+    return this.quickAmount()[doc.id] ?? this.owedOf(doc);
+  }
+
+  setQuickAmount(doc: BusinessDocument, event: Event): void {
+    const amount = Number(value(event));
+    this.quickAmount.update((m) => ({ ...m, [doc.id]: round2(amount) }));
+    this.confirmingPayId.set(null);
+  }
+
+  /** ¿El monto escrito salda la factura? Si no, el botón registra un abono y no la marca pagada. */
+  paysAll(doc: BusinessDocument): boolean {
+    return round2(this.quickAmountFor(doc)) >= this.owedOf(doc);
+  }
+
   setQuickMethod(doc: BusinessDocument, event: Event): void {
     const method = value(event) as PaymentMethod;
     this.quickMethod.update((m) => ({ ...m, [doc.id]: method }));
     this.confirmingPayId.set(null);
   }
 
-  /** El primer toque pide confirmar; el segundo registra un abono por todo el saldo, con la fecha elegida (hoy si no se cambia): la factura pasa a Pagada. */
+  /** El primer toque pide confirmar; el segundo registra el cobro por el monto escrito (por defecto todo el saldo, que deja la factura Pagada), con la fecha elegida (hoy si no se cambia). */
   quickPay(doc: BusinessDocument): void {
     if (this.payingId() !== null || !isOpenInvoice(doc)) return;
+    const amountProblem = paymentAmountProblem(this.quickAmountFor(doc), this.owedOf(doc));
+    if (amountProblem) {
+      this.confirmingPayId.set(null);
+      this.toast.show(amountProblem, 'error');
+      return;
+    }
     if (this.confirmingPayId() !== doc.id) {
       this.confirmingPayId.set(doc.id);
       return;
@@ -1307,7 +1332,7 @@ export class AdminDocumentos implements OnInit {
     this.payOwed(doc);
   }
 
-  /** Registra un abono por todo el saldo, con el método y la fecha elegidos en la tarjeta (por defecto, hoy). */
+  /** Registra un cobro por el monto, el método y la fecha elegidos en la tarjeta (por defecto, todo el saldo y hoy). */
   private payOwed(doc: BusinessDocument): void {
     const dateProblem = paymentDateProblem(this.quickDateFor(doc), todayIso());
     if (dateProblem) {
@@ -1317,13 +1342,14 @@ export class AdminDocumentos implements OnInit {
       return;
     }
     this.payingId.set(doc.id);
-    const payment = { id: newPaymentId(), date: this.quickDateFor(doc), amount: this.owedOf(doc), method: this.quickMethodFor(doc), note: '' };
+    const payment = { id: newPaymentId(), date: this.quickDateFor(doc), amount: this.quickAmountFor(doc), method: this.quickMethodFor(doc), note: '' };
     this.docs.addPayment(doc, payment).subscribe({
       next: (saved) => {
         this.payingId.set(null);
         this.confirmingPayId.set(null);
+        this.quickAmount.update(({ [doc.id]: _drop, ...rest }) => rest);
         this.documents.update((list) => list.map((d) => (d.id === saved.id ? saved : d)));
-        this.toast.show(`${saved.code} quedó pagada.`);
+        this.toast.show(saved.status === 'pagada' ? `${saved.code} quedó pagada.` : `Abono de RD$ ${payment.amount.toFixed(2)} registrado en ${saved.code}. Pendiente RD$ ${this.owedOf(saved).toFixed(2)}.`);
       },
       error: (error: Error) => {
         this.payingId.set(null);

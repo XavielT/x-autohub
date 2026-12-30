@@ -54,6 +54,13 @@ export function paymentDateProblem(date: string, today: string): string | null {
   return null;
 }
 
+/** Por qué no sirve este monto de cobro, o `null`: tiene que ser mayor que cero y no pasar de lo pendiente (un cobro de más no se registra). */
+export function paymentAmountProblem(amount: number, balance: number): string | null {
+  if (!Number.isFinite(amount) || round2(amount) <= 0) return 'Escribe cuánto pagó el cliente.';
+  if (round2(amount) > round2(balance)) return `El monto no puede ser mayor que lo pendiente (RD$ ${round2(balance).toFixed(2)}).`;
+  return null;
+}
+
 /**
  * El estado de una factura ya emitida según su saldo, solo si tiene total (una factura en cero no se "salda"). Es la misma regla
  * que aplica la base (0075): una Emitida cobrada por completo pasa a Pagada, y una Pagada con saldo vuelve a Emitida.

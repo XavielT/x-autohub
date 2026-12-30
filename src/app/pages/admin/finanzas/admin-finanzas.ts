@@ -20,7 +20,7 @@ import {
   ExpenseCategory,
   ExpenseDraft,
 } from '../../../../shared/models/business-expense.model';
-import { newPaymentId, PAYMENT_METHODS, paymentDateProblem } from '../../../../shared/utils/document-payments';
+import { newPaymentId, PAYMENT_METHODS, paymentAmountProblem, paymentDateProblem } from '../../../../shared/utils/document-payments';
 import { round2, todayIso } from '../../../../shared/utils/document-totals';
 import { overdueDays } from '../../../../shared/utils/document-overdue';
 import { validateExpenseDraft } from '../../../../shared/utils/expense-rules';
@@ -344,15 +344,39 @@ export class AdminFinanzas implements OnInit {
     this.confirmingSettleId.set(null);
   }
 
+  /** Lo que el cliente pagó en esta ocasión, por factura (por defecto, todo el saldo). Un monto menor registra un abono. */
+  readonly settleAmount = signal<Record<string, number>>({});
+
+  amountFor(doc: BusinessDocument): number {
+    return this.settleAmount()[doc.id] ?? balanceOf(doc);
+  }
+
+  setSettleAmount(doc: BusinessDocument, event: Event): void {
+    const amount = Number((event.target as HTMLInputElement).value);
+    this.settleAmount.update((m) => ({ ...m, [doc.id]: round2(amount) }));
+    this.confirmingSettleId.set(null);
+  }
+
+  /** ¿El monto escrito salda la factura? Si no, el botón registra un abono y no la marca pagada. */
+  paysAll(doc: BusinessDocument): boolean {
+    return round2(this.amountFor(doc)) >= round2(balanceOf(doc));
+  }
+
   setSettleMethod(doc: BusinessDocument, event: Event): void {
     const method = (event.target as HTMLSelectElement).value as PaymentMethod;
     this.settleMethod.update((m) => ({ ...m, [doc.id]: method }));
     this.confirmingSettleId.set(null);
   }
 
-  /** El primer toque pide confirmar; el segundo registra un abono por todo el saldo, con la fecha elegida (hoy si no se cambia). */
+  /** El primer toque pide confirmar; el segundo registra el cobro por el monto escrito (por defecto todo el saldo, que deja la factura Pagada), con la fecha elegida (hoy si no se cambia). */
   settle(doc: BusinessDocument): void {
     if (this.settlingId() !== null) return;
+    const amountProblem = paymentAmountProblem(this.amountFor(doc), balanceOf(doc));
+    if (amountProblem) {
+      this.confirmingSettleId.set(null);
+      this.toast.show(amountProblem, 'error');
+      return;
+    }
     if (this.confirmingSettleId() !== doc.id) {
       this.confirmingSettleId.set(doc.id);
       return;
@@ -368,7 +392,7 @@ export class AdminFinanzas implements OnInit {
     const payment = {
       id: newPaymentId(),
       date: this.dateFor(doc),
-      amount: balanceOf(doc),
+      amount: this.amountFor(doc),
       method: this.methodFor(doc),
       note: '',
     };
@@ -376,8 +400,9 @@ export class AdminFinanzas implements OnInit {
       next: (saved) => {
         this.settlingId.set(null);
         this.confirmingSettleId.set(null);
+        this.settleAmount.update(({ [doc.id]: _drop, ...rest }) => rest);
         this.documents.update((list) => list.map((d) => (d.id === saved.id ? saved : d)));
-        this.toast.show(`${saved.code} quedó pagada.`);
+        this.toast.show(saved.status === 'pagada' ? `${saved.code} quedó pagada.` : `Abono de RD$ ${payment.amount.toFixed(2)} registrado en ${saved.code}. Pendiente RD$ ${balanceOf(saved).toFixed(2)}.`);
       },
       error: (error: Error) => {
         this.settlingId.set(null);

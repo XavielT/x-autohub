@@ -138,6 +138,35 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
       expect(c.summary().collected).toBe(past.slice(0, 7) === today.slice(0, 7) ? 3000 : 0);
     });
 
+    it('un monto menor registra un abono: la factura sigue Emitida con el saldo que falta', async () => {
+      const doc = await invoice('Ana', 5);
+      const { c } = await montar();
+
+      c.setSettleAmount(doc, input('1000'));
+      expect(c.paysAll(doc)).toBe(false);
+      c.settle(doc);
+      c.settle(doc);
+      await vi.waitFor(() => expect(c.documents()[0].paid).toBe(1000));
+
+      expect(c.documents()[0]).toMatchObject({ status: 'emitida', paid: 1000 });
+      expect(c.receivable()).toBe(2000);
+      expect(c.summary().collected).toBe(1000);
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('Abono de RD$ 1000.00'));
+    });
+
+    it('un monto de más o en cero se rechaza y no cobra nada', async () => {
+      const doc = await invoice('Ana', 5);
+      const { c } = await montar();
+
+      c.setSettleAmount(doc, input('3500'));
+      c.settle(doc);
+      expect(toast.show).toHaveBeenCalledWith(expect.stringContaining('no puede ser mayor'), 'error');
+      c.setSettleAmount(doc, input('0'));
+      c.settle(doc);
+      expect(toast.show).toHaveBeenCalledWith('Escribe cuánto pagó el cliente.', 'error');
+      expect(c.documents()[0].paid).toBe(0);
+    });
+
     it('una fecha futura se rechaza y no cobra nada', async () => {
       const doc = await invoice('Ana', 5);
       const { c } = await montar();

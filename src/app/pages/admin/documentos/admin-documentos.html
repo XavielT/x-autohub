@@ -162,12 +162,16 @@
                     </select>
                   </label>
                   <label>
+                    <span class="tl__muted">Monto cobrado (RD$)</span>
+                    <input class="tl__input" type="number" inputmode="decimal" min="0.01" step="0.01" [attr.aria-label]="'Monto cobrado de ' + target.code" [max]="owedOf(target)" [value]="quickAmountFor(target)" (input)="setQuickAmount(target, $event)" />
+                  </label>
+                  <label>
                     <span class="tl__muted">Fecha del pago</span>
                     <input class="tl__input" type="date" [attr.aria-label]="'Fecha en que se pagó ' + target.code" [max]="today" [value]="quickDateFor(target)" (change)="setQuickDate(target, $event)" />
                   </label>
                   <button type="button" class="tl__btn tl__btn--small" [class.tl__btn--confirm]="confirmingPayId() === target.id"
                           [disabled]="payingId() !== null" [attr.aria-busy]="payingId() === target.id" (click)="quickPay(target)">
-                    <app-icon name="check" [size]="16" /> {{ payingId() === target.id ? 'Guardando…' : confirmingPayId() === target.id ? '¿Cobrado todo? Toca otra vez' : doc.kind === 'factura' ? 'Marcar pagada' : 'Marcar ' + target.code + ' pagada' }}
+                    <app-icon name="check" [size]="16" /> {{ payingId() === target.id ? 'Guardando…' : confirmingPayId() === target.id ? (paysAll(target) ? '¿Cobrado todo? Toca otra vez' : '¿Registrar abono de RD$ ' + (quickAmountFor(target) | number:'1.2-2') + '? Toca otra vez') : !paysAll(target) ? 'Registrar abono' : doc.kind === 'factura' ? 'Marcar pagada' : 'Marcar ' + target.code + ' pagada' }}
                   </button>
                 }
                 @if (daysLate(doc) > 0 && reminderLink(doc); as wa) {
