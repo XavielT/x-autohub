@@ -11,6 +11,9 @@ import { allVehicles, emptyDocumentVehicle, moveLineInSlot, vehicleLabel, vehicl
 import { VehiclePick } from '../../../../shared/components/vehicle-pick/vehicle-pick';
 import { DocumentSheet } from '../../../../shared/ui/document-sheet/document-sheet';
 import { PaymentReceipt } from '../../../../shared/ui/payment-receipt/payment-receipt';
+import { AuditList } from '../../../../shared/ui/audit-list/audit-list';
+import { FinanceAuditService } from '../../../../shared/services/finance-audit.service';
+import { FinanceAuditEntry } from '../../../../shared/models/finance-audit.model';
 import { BusinessDocumentService } from '../../../../shared/services/business-document.service';
 import { SiteSettingsService } from '../../../../shared/services/site-settings.service';
 import { ProductService } from '../../../../shared/services/product.service';
@@ -113,7 +116,7 @@ function toDraft(doc: BusinessDocument): DocumentDraft {
  */
 @Component({
   selector: 'app-admin-documentos',
-  imports: [Skeleton, DocumentSheet, PaymentReceipt, Icon, VehiclePick, DecimalPipe, DatePipe, NgTemplateOutlet],
+  imports: [Skeleton, DocumentSheet, PaymentReceipt, AuditList, Icon, VehiclePick, DecimalPipe, DatePipe, NgTemplateOutlet],
   templateUrl: './admin-documentos.html',
   styleUrl: './admin-documentos.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -121,6 +124,7 @@ function toDraft(doc: BusinessDocument): DocumentDraft {
 export class AdminDocumentos implements OnInit {
   private readonly docs = inject(BusinessDocumentService);
   private readonly customerService = inject(BusinessCustomerService);
+  private readonly auditApi = inject(FinanceAuditService);
   private readonly route = inject(ActivatedRoute);
   private readonly settings = inject(SiteSettingsService);
   private readonly products = inject(ProductService);
@@ -996,6 +1000,8 @@ export class AdminDocumentos implements OnInit {
     this.sectionTitles.set(mergeTitles(titles, draft.items));
     this.vehicleKey.update((k) => k + 1);
     this.pickedCustomer.set(null);
+    this.historyOpen.set(false);
+    this.history.set([]);
     this.targetTitle.set(null);
     this.pendingRemove.set(null);
     this.draft.set(draft);
@@ -1433,6 +1439,26 @@ export class AdminDocumentos implements OnInit {
   /** El día en que se terminó de pagar una factura de la lista. */
   paidOnOf(doc: BusinessDocument): string | null {
     return this.owedOf(doc) === 0 && doc.payments.length > 0 ? lastPaymentDate(doc.payments) : null;
+  }
+
+  /** El historial de cambios del documento abierto (quién hizo qué y cuándo). Se carga al abrirlo. */
+  readonly historyOpen = signal(false);
+  readonly history = signal<FinanceAuditEntry[]>([]);
+  readonly historyState = signal<'idle' | 'loading' | 'error'>('idle');
+
+  toggleHistory(): void {
+    const open = !this.historyOpen();
+    this.historyOpen.set(open);
+    const id = this.saved()?.id;
+    if (!open || !id) return;
+    this.historyState.set('loading');
+    this.auditApi.list({ entityId: id, limit: 100 }).subscribe({
+      next: (list) => {
+        this.history.set(list);
+        this.historyState.set('idle');
+      },
+      error: () => this.historyState.set('error'),
+    });
   }
 
   /** El abono del que se está viendo el recibo (el que se puede imprimir como constancia para el cliente). */

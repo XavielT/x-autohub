@@ -1,0 +1,136 @@
+<section class="ae">
+  <h2 class="tl__title">Estadísticas del sitio</h2>
+  <p class="tl__lead">Cuánta gente visita el sitio, qué mira y de dónde llega. Se cuenta sin cookies ni direcciones IP, y sin contar al equipo ni a los robots.</p>
+
+  <div class="tl__chips" role="group" aria-label="Período">
+    @for (p of periods; track p) {
+      <button type="button" class="tl__chip" [class.is-active]="period() === p" [attr.aria-pressed]="period() === p" (click)="setPeriod(p)">{{ periodLabels[p] }}</button>
+    }
+  </div>
+
+  @if (isLoading()) {
+    <app-skeleton [count]="4" />
+  } @else if (loadError()) {
+    <div class="tl__card">
+      <p class="tl__error">No pudimos cargar las estadísticas.</p>
+      <button type="button" class="tl__btn" (click)="load()">Reintentar</button>
+    </div>
+  } @else {
+    <div class="ae__kpis">
+      <article class="tl__card ae__kpi">
+        <span class="tl__muted">Visitas (páginas vistas)</span>
+        <strong class="ae__value">{{ stats().views | number:'1.0-0' }}</strong>
+        @if (changeText(viewsChange()); as text) { <span class="tl__muted">{{ text }}</span> }
+      </article>
+      <article class="tl__card ae__kpi">
+        <span class="tl__muted">Visitantes distintos</span>
+        <strong class="ae__value">{{ stats().visitors | number:'1.0-0' }}</strong>
+        @if (changeText(visitorsChange()); as text) { <span class="tl__muted">{{ text }}</span> }
+      </article>
+      <article class="tl__card ae__kpi">
+        <span class="tl__muted">Páginas por visitante</span>
+        <strong class="ae__value">{{ perVisitor() | number:'1.0-1' }}</strong>
+      </article>
+      <article class="tl__card ae__kpi">
+        <span class="tl__muted">Pedidos pagados</span>
+        <strong class="ae__value">{{ sales() }}</strong>
+        @if (conversion() !== null) { <span class="tl__muted">{{ conversion() | number:'1.0-1' }} % de los visitantes</span> }
+      </article>
+      <article class="tl__card ae__kpi">
+        <span class="tl__muted">Ahora mismo en el sitio</span>
+        <strong class="ae__value">{{ stats().live }}</strong>
+        <span class="tl__muted">en los últimos 5 minutos</span>
+      </article>
+    </div>
+
+    @if (stats().views === 0) {
+      <p class="tl__empty">Todavía no hay visitas en este período. Se empiezan a contar desde que se publicó esta versión; si acabas de abrir el sitio, vuelve en un rato.</p>
+    } @else {
+      <section class="tl__card" aria-labelledby="ae-days">
+        <h3 class="tl__name" id="ae-days">Visitas por día</h3>
+        <ul class="ae__chart" aria-label="Visitas por día">
+          @for (d of days(); track d.day) {
+            <li class="ae__day" role="img" [attr.aria-label]="d.day + ': ' + d.views + ' visitas de ' + d.visitors + ' visitantes'">
+              <span class="ae__bar-wrap" aria-hidden="true"><span class="ae__bar" [style.height.%]="barHeight(d.views)"></span></span>
+              @if (days().length <= 31) { <span class="ae__label" aria-hidden="true">{{ d.day.slice(8) }}</span> }
+            </li>
+          }
+        </ul>
+        <p class="tl__muted">Alto de cada barra: páginas vistas ese día. Pico: {{ peakViews() }}.</p>
+      </section>
+
+      <div class="ae__split">
+        <section class="tl__card" aria-labelledby="ae-pages">
+          <h3 class="tl__name" id="ae-pages">Lo más visto</h3>
+          <ul class="ae__rank">
+            @for (p of pages(); track p.path) {
+              <li>
+                <span class="ae__rank-name" [title]="p.path">{{ p.label }}</span>
+                <strong>{{ p.views }}</strong>
+                <span class="ae__meter" aria-hidden="true"><span [style.width.%]="(p.views / maxPage()) * 100"></span></span>
+              </li>
+            }
+          </ul>
+        </section>
+
+        <section class="tl__card" aria-labelledby="ae-ref">
+          <h3 class="tl__name" id="ae-ref">De dónde llegan</h3>
+          <ul class="ae__rank">
+            @for (r of stats().referrers; track r.host) {
+              <li>
+                <span class="ae__rank-name">{{ referrerLabel(r.host) }}</span>
+                <strong>{{ r.visitors }}</strong>
+                <span class="ae__meter" aria-hidden="true"><span [style.width.%]="(r.visitors / maxReferrer()) * 100"></span></span>
+              </li>
+            }
+          </ul>
+        </section>
+
+        <section class="tl__card" aria-labelledby="ae-dev">
+          <h3 class="tl__name" id="ae-dev">Desde qué aparato</h3>
+          <ul class="ae__rank">
+            @for (d of stats().devices; track d.device) {
+              <li>
+                <span class="ae__rank-name">{{ deviceLabels[d.device] || d.device }}</span>
+                <strong>{{ (d.visitors / deviceTotal()) * 100 | number:'1.0-0' }} %</strong>
+                <span class="ae__meter" aria-hidden="true"><span [style.width.%]="(d.visitors / deviceTotal()) * 100"></span></span>
+              </li>
+            }
+          </ul>
+        </section>
+      </div>
+    }
+
+    <section class="tl__card" aria-labelledby="ae-content">
+      <h3 class="tl__name" id="ae-content">Visitas por publicación y artículo</h3>
+      <p class="tl__muted">Cada ficha con sus visitas de hoy, de este mes y de siempre. No depende del período de arriba.</p>
+      <div class="tl__chips" role="group" aria-label="Tipo de contenido">
+        @for (k of contentKinds; track k) {
+          <button type="button" class="tl__chip" [class.is-active]="contentKind() === k" [attr.aria-pressed]="contentKind() === k" (click)="setContentKind(k)">{{ contentKindLabels[k] }}</button>
+        }
+      </div>
+      @if (contentState() === 'loading') {
+        <p class="tl__muted">Cargando…</p>
+      } @else if (contentState() === 'error') {
+        <p class="tl__error">No pudimos cargar las visitas.</p>
+        <button type="button" class="tl__btn" (click)="loadContent()">Reintentar</button>
+      } @else if (content().length === 0) {
+        <p class="tl__empty">Todavía no hay visitas en este tipo de contenido.</p>
+      } @else {
+        <table class="ae__table">
+          <thead><tr><th scope="col">Ficha</th><th scope="col">Hoy</th><th scope="col">Mes</th><th scope="col">Total</th></tr></thead>
+          <tbody>
+            @for (c of content(); track c.path) {
+              <tr>
+                <th scope="row" [title]="c.path">{{ pageLabel(c.path) }}</th>
+                <td>{{ c.today | number:'1.0-0' }}</td>
+                <td>{{ c.month | number:'1.0-0' }}</td>
+                <td><strong>{{ c.total | number:'1.0-0' }}</strong></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+  }
+</section>

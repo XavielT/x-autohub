@@ -186,6 +186,19 @@ export type PurchaseRow = {
   updated_at: string;
 }
 
+/** Registro de cambios en cotizaciones, facturas y gastos (migración 0077). Solo un admin lee; solo los triggers escriben. */
+export type FinanceAuditRow = {
+  id: number;
+  at: string;
+  actor: string | null;
+  actor_name: string;
+  entity: 'documento' | 'gasto';
+  entity_id: string;
+  code: string;
+  action: 'creado' | 'estado' | 'total' | 'abono_registrado' | 'abono_quitado' | 'borrado' | 'gasto_creado' | 'gasto_cambiado' | 'gasto_borrado';
+  summary: string;
+}
+
 /** Mínimo de stock propio de una pieza o de una opción (migración 0076). Solo un admin lee y escribe. */
 export type StockMinimumRow = {
   id: number;
@@ -1428,6 +1441,13 @@ export type Database = {
         Update: Partial<PurchaseRow>;
         Relationships: [];
       };
+      /** Registro de cambios en el dinero (0077). Solo admin lee; solo los triggers escriben. */
+      finance_audit: {
+        Row: FinanceAuditRow;
+        Insert: Insert<FinanceAuditRow, 'entity' | 'entity_id' | 'action' | 'summary'>;
+        Update: Partial<FinanceAuditRow>;
+        Relationships: [];
+      };
       /** Mínimo de stock por pieza u opción (0076). Solo admin. */
       stock_minimums: {
         Row: StockMinimumRow;
@@ -1661,6 +1681,11 @@ export type Database = {
     };
     Functions: {
       is_admin: { Args: Record<string, never>; Returns: boolean };
+      /** Cuenta una página vista, sin cookies ni IP (migración 0078). La llama cualquier visitante. */
+      track_page_view: { Args: { p_path: string; p_referrer: string; p_visitor: string; p_device: string }; Returns: undefined };
+      /** Las visitas de un rango de días, ya sumadas. Solo admin (0078). */
+      content_views: { Args: { p_prefixes: string[]; p_limit?: number }; Returns: unknown };
+      site_stats: { Args: { p_from: string; p_to: string }; Returns: unknown };
       /** Paga una compra: crea su gasto y los ata, todo o nada. Devuelve el id del gasto (migración 0073). */
       pay_purchase: { Args: { p_id: string; p_method: string; p_date?: string; p_category?: string }; Returns: string };
       receive_purchase: { Args: { p_id: string }; Returns: number };

@@ -3680,7 +3680,7 @@ echo "→ Camino de actualizacion de la 0073"
 apply supabase/migrations/0073_suppliers_purchases.sql upgrade
 apply supabase/migrations/0073_suppliers_purchases.sql upgrade
 echo "   (aplicada dos veces)"
-
+
 echo "→ Recibir una compra suma al stock (migracion 0074)"
 # El bloque de la 0073 volvio a aplicar su archivo y dejo el trigger anterior: se vuelve a poner el de la 0074.
 apply supabase/migrations/0074_purchase_receive_stock.sql
@@ -3784,6 +3784,110 @@ echo "→ Camino de actualizacion de la 0076"
 apply supabase/migrations/0076_stock_minimums.sql upgrade
 apply supabase/migrations/0076_stock_minimums.sql upgrade
 echo "   (aplicada dos veces)"
+
+echo "→ Registro de cambios en el dinero: solo lo escriben los triggers, solo lo lee un admin y no se edita (migracion 0077)"
+scalar "delete from business_documents; delete from business_expenses; delete from finance_audit;" >/dev/null
+AUD_PAY='[{"id":"z1","date":"2026-12-05","amount":400,"method":"efectivo","note":""}]'
+AUD_ITEM2='[{"quantity":2,"unitPrice":1000,"description":"x","kind":"servicio"}]'
+# `as_user` solo arma el SQL: `aud` lo ejecuta como admin y deja ver el error si lo hay.
+aud() {
+  local out
+  out="$(scalar "$(as_user "$ADMIN" "$1")" || true)"
+  case "$out" in *ERROR*) echo "   !! $out" ;; esac
+}
+count() { scalar "select count(*) from finance_audit where $1;"; }
+check "anon no lee el registro" "ERROR:  permission denied for table finance_audit" "$(as_anon "select count(*) from finance_audit;")"
+check "un usuario normal ve cero" "0" "$(as_user "$USER_A" "select count(*) from finance_audit;")"
+scalar "update profiles set display_name = 'Admin Prueba' where id = '$ADMIN';" >/dev/null
+aud "insert into business_documents (kind, template, customer_name, items) values ('factura', 'general', 'Audit', '$ITEM');"
+check "crear una factura deja su registro, con quien lo hizo" "1|Admin Prueba" "select count(*) || '|' || max(actor_name) from finance_audit where action = 'creado' and summary like 'Creó la factura FAC-%';"
+aud "update business_documents set items = '$AUD_ITEM2' where customer_name = 'Audit';"
+check "un borrador que se edita no deja ruido de totales" "0" "select count(*) from finance_audit where action = 'total';"
+aud "update business_documents set status = 'emitida' where customer_name = 'Audit';"
+check "cambiar el estado se anota" "1" "select count(*) from finance_audit where action = 'estado' and summary like '%«borrador» a «emitida»%';"
+aud "update business_documents set payments = '$AUD_PAY' where customer_name = 'Audit';"
+check "registrar un abono se anota con su monto" "1" "select count(*) from finance_audit where action = 'abono_registrado' and summary like '%RD$ 400.00%';"
+aud "update business_documents set payments = '[]' where customer_name = 'Audit';"
+check "quitar el abono se anota" "1" "select count(*) from finance_audit where action = 'abono_quitado';"
+aud "update business_documents set items = '$ITEM' where customer_name = 'Audit';"
+check "cambiar el total de algo ya emitido se anota" "1" "select count(*) from finance_audit where action = 'total';"
+aud "insert into business_documents (kind, template, customer_name, items) values ('cotizacion', 'general', 'Audit Cot', '$ITEM');"
+check "una cotizacion tambien deja el rastro de crearse" "1" "select count(*) from finance_audit where action = 'creado' and summary like 'Creó la cotización COT-%';"
+aud "delete from business_documents where customer_name = 'Audit Cot';"
+check "borrar un borrador se anota aunque la fila ya no exista" "1" "select count(*) from finance_audit where action = 'borrado' and summary like 'Borró la cotización COT-%';"
+aud "insert into business_expenses (amount, category, vendor) values (500, 'alquiler', 'Dueno'); update business_expenses set amount = 600 where vendor = 'Dueno'; delete from business_expenses where vendor = 'Dueno';"
+check "un gasto se anota al crearlo, cambiarlo y borrarlo" "1|1|1" "select (select count(*) from finance_audit where action = 'gasto_creado') || '|' || (select count(*) from finance_audit where action = 'gasto_cambiado' and summary like '%RD$ 500.00 a RD$ 600.00%') || '|' || (select count(*) from finance_audit where action = 'gasto_borrado');"
+check "anon sigue sin leerlo" "ERROR:  permission denied for table finance_audit" "$(as_anon "select count(*) from finance_audit;")"
+check "un usuario normal sigue viendo cero" "0" "$(as_user "$USER_A" "select count(*) from finance_audit;")"
+check "el admin lo lee" "t" "$(as_user "$ADMIN" "select count(*) > 5 from finance_audit;")"
+check "ni el admin puede escribir una fila a mano" "ERROR:  permission denied for table finance_audit" "$(as_user "$ADMIN" "insert into finance_audit (entity, entity_id, action, summary) values ('gasto', gen_random_uuid(), 'gasto_creado', 'inventado');")"
+check "ni editarla" "ERROR:  permission denied for table finance_audit" "$(as_user "$ADMIN" "update finance_audit set summary = 'cambiado';")"
+check "ni borrarla" "ERROR:  permission denied for table finance_audit" "$(as_user "$ADMIN" "delete from finance_audit;")"
+check "las funciones del registro no se invocan desde el navegador" "ERROR:  permission denied for function audit_write" "$(as_user "$ADMIN" "select audit_write('gasto', gen_random_uuid(), '', 'gasto_creado', 'x');")"
+scalar "delete from business_documents; delete from finance_audit;" >/dev/null
+apply supabase/migrations/0077_finance_audit.sql
+check "repetir la migracion no pierde nada ni duplica los triggers" "2" "select count(*) from pg_trigger where tgname in ('business_documents_audit', 'business_expenses_audit');"
+
+echo "→ Camino de actualizacion de la 0077"
+apply supabase/migrations/0077_finance_audit.sql upgrade
+apply supabase/migrations/0077_finance_audit.sql upgrade
+echo "   (aplicada dos veces)"
+
+echo "→ Estadisticas del sitio: cualquiera cuenta una visita, solo un admin la lee y la tabla no se toca (migracion 0078)"
+scalar "delete from page_views;" >/dev/null
+VIS1='aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+VIS2='bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb'
+# `as_anon` y `as_user` solo arman el SQL: `run_anon`/`run_user` lo ejecutan y dejan ver el error si lo hay.
+run_anon() { local o; o="$(scalar "$(as_anon "$1")" || true)"; case "$o" in *ERROR*) echo "   !! $o" ;; esac; }
+run_user() { local o; o="$(scalar "$(as_user "$1" "$2")" || true)"; case "$o" in *ERROR*) echo "   !! $o" ;; esac; }
+check "anon no lee la tabla" "ERROR:  permission denied for table page_views" "$(as_anon "select count(*) from page_views;")"
+check "ni un admin lee la tabla directo" "ERROR:  permission denied for table page_views" "$(as_user "$ADMIN" "select count(*) from page_views;")"
+check "anon no escribe en la tabla" "ERROR:  permission denied for table page_views" "$(as_anon "insert into page_views (path, visitor) values ('/x', '$VIS1');")"
+run_anon "select track_page_view('/tienda?q=frenos#a', 'google.com', '$VIS1', 'movil');"
+run_anon "select track_page_view('/tienda', 'google.com', '$VIS1', 'movil');"
+run_anon "select track_page_view('/servicios', '', '$VIS2', 'escritorio');"
+run_user "$USER_A" "select track_page_view('/', 'Instagram.com', '$VIS2', 'raro');"
+check "las visitas llegan sin parametros ni ancla" "2" "select count(*) from page_views where path = '/tienda';"
+check "el aparato raro queda como desconocido y el sitio en minusculas" "1|desconocido" "select count(*) || '|' || max(device) from page_views where referrer = 'instagram.com';"
+run_anon "select track_page_view('/admin/ventas', '', '$VIS1', 'movil');"
+run_anon "select track_page_view('sin-barra', '', '$VIS1', 'movil');"
+run_anon "select track_page_view('/x', '', 'corto', 'movil');"
+check "el panel, una ruta sin barra y un visitante invalido no cuentan" "4" "select count(*) from page_views;"
+check "un usuario normal no ve las estadisticas" "ERROR:  No tienes permiso para ver las estadísticas." "$(as_user "$USER_A" "select site_stats(current_date - 1, current_date);")"
+check "anon no invoca site_stats" "ERROR:  permission denied for function site_stats" "$(as_anon "select site_stats(current_date - 1, current_date);")"
+check "un rango al reves se rechaza" "ERROR:  Rango de fechas no válido." "$(as_user "$ADMIN" "select site_stats(current_date, current_date - 5);")"
+check "un rango de mas de 400 dias se rechaza" "ERROR:  Rango de fechas no válido." "$(as_user "$ADMIN" "select site_stats(current_date - 500, current_date);")"
+check "el admin ve 4 visitas de 2 visitantes" "4|2" "$(as_user "$ADMIN" "select (s->>'views') || '|' || (s->>'visitors') from (select site_stats(current_date - 1, current_date + 1) as s) t;")"
+check "lo mas visto empieza por la ruta con mas visitas" "/tienda" "$(as_user "$ADMIN" "select site_stats(current_date - 1, current_date + 1)->'pages'->0->>'path';")"
+check "los visitantes por sitio de origen cuentan una vez" "1" "$(as_user "$ADMIN" "select (e->>'visitors')::int from jsonb_array_elements(site_stats(current_date - 1, current_date + 1)->'referrers') e where e->>'host' = 'google.com';")"
+check "los de ahora mismo son los visitantes de los ultimos 5 minutos" "2" "$(as_user "$ADMIN" "select site_stats(current_date - 1, current_date + 1)->>'live';")"
+scalar "update page_views set at = now() - interval '2 hours' where visitor = '$VIS2';" >/dev/null
+check "tras dos horas ya no estan ahora mismo" "1" "$(as_user "$ADMIN" "select site_stats(current_date - 1, current_date + 1)->>'live';")"
+scalar "delete from page_views;" >/dev/null
+for i in $(seq 1 125); do echo "select track_page_view('/spam', '', '$VIS1', 'movil');"; done > "$TEMP/spam.sql"
+$PSQL -d postgres -q -f "$TEMP/spam.sql" >/dev/null 2>&1 || true
+check "un visitante no pasa de 120 visitas por hora" "120" "select count(*) from page_views where visitor = '$VIS1';"
+scalar "delete from page_views;" >/dev/null
+apply supabase/migrations/0078_site_stats.sql
+echo "→ Camino de actualizacion de la 0078"
+apply supabase/migrations/0078_site_stats.sql upgrade
+apply supabase/migrations/0078_site_stats.sql upgrade
+echo "   (aplicada dos veces)"
+
+echo "→ Visitas por publicacion y articulo (migracion 0078)"
+scalar "delete from page_views;" >/dev/null
+for p in /car-details/7 /car-details/7 /car-details/7 /car-details/9 /news/3 /tienda; do echo "select track_page_view('$p', '', '$VIS1', 'movil');"; done > "$TEMP/cv.sql"
+echo "select track_page_view('/car-details/7', '', '$VIS2', 'movil');" >> "$TEMP/cv.sql"
+$PSQL -d postgres -q -f "$TEMP/cv.sql" >/dev/null 2>&1 || true
+scalar "update page_views set day = day - 40 where path = '/news/3';" >/dev/null
+check "el admin ve hoy, mes y total de una publicacion" "4|4|4|2" "$(as_user "$ADMIN" "select (e->>'today') || '|' || (e->>'month') || '|' || (e->>'total') || '|' || (e->>'visitors') from jsonb_array_elements(content_views(array['/car-details/'])) e where e->>'path' = '/car-details/7';")"
+check "un articulo viejo cuenta en el total y no en hoy ni en el mes" "0|0|1" "$(as_user "$ADMIN" "select (e->>'today') || '|' || (e->>'month') || '|' || (e->>'total') from jsonb_array_elements(content_views(array['/news/'])) e;")"
+check "varios prefijos y la mas vista primero" "/car-details/7" "$(as_user "$ADMIN" "select content_views(array['/car-details/', '/news/'])->0->>'path';")"
+check "no mezcla rutas de otro prefijo" "0" "$(as_user "$ADMIN" "select count(*) from jsonb_array_elements(content_views(array['/car-details/'])) e where e->>'path' = '/tienda';")"
+check "un usuario normal no lo ve" "ERROR:  No tienes permiso para ver las estadísticas." "$(as_user "$USER_A" "select content_views(array['/car-details/']);")"
+check "anon no lo invoca" "ERROR:  permission denied for function content_views" "$(as_anon "select content_views(array['/car-details/']);")"
+check "sin prefijos se rechaza" "ERROR:  Prefijos no válidos." "$(as_user "$ADMIN" "select content_views(array[]::text[]);")"
+scalar "delete from page_views;" >/dev/null
 
 # --- Resumen ------------------------------------------------------------------
 

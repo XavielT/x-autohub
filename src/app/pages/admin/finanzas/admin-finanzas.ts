@@ -26,6 +26,9 @@ import { overdueDays } from '../../../../shared/utils/document-overdue';
 import { validateExpenseDraft } from '../../../../shared/utils/expense-rules';
 import { AdminService } from '../../../../shared/services/admin.service';
 import { AdminOrderModel } from '../../../../shared/models/admin-order.model';
+import { AuditList } from '../../../../shared/ui/audit-list/audit-list';
+import { FinanceAuditService } from '../../../../shared/services/finance-audit.service';
+import { FinanceAuditEntry } from '../../../../shared/models/finance-audit.model';
 import { storeSales } from '../../../../shared/utils/store-income';
 import { goodsCost } from '../../../../shared/utils/cost-of-goods';
 import { buildFinancePdf, financeCsv, movements } from '../../../../shared/utils/finance-export';
@@ -96,7 +99,7 @@ const toDraft = (e: BusinessExpense): ExpenseDraft => ({
  */
 @Component({
   selector: 'app-admin-finanzas',
-  imports: [DatePipe, DecimalPipe, RouterLink, Skeleton, FixedExpenses, FinanceTargetsPanel],
+  imports: [DatePipe, DecimalPipe, RouterLink, Skeleton, FixedExpenses, FinanceTargetsPanel, AuditList],
   templateUrl: './admin-finanzas.html',
   styleUrl: './admin-finanzas.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -107,6 +110,7 @@ export class AdminFinanzas implements OnInit {
   private readonly purchasesApi = inject(PurchaseService);
   private readonly adminApi = inject(AdminService);
   private readonly toast = inject(ToastService);
+  private readonly auditApi = inject(FinanceAuditService);
   private readonly settings = inject(SiteSettingsService);
 
   readonly periods = PERIODS;
@@ -134,6 +138,25 @@ export class AdminFinanzas implements OnInit {
     const g = goodsCost(this.orders(), this.purchases());
     return g.sales.length > 0 || g.excludeExpenseIds.size > 0;
   });
+
+  /** El registro de cambios en el dinero (lo último que se hizo con facturas y gastos). Se carga al abrirlo. */
+  readonly historyOpen = signal(false);
+  readonly history = signal<FinanceAuditEntry[]>([]);
+  readonly historyState = signal<'idle' | 'loading' | 'error'>('idle');
+
+  toggleHistory(): void {
+    const open = !this.historyOpen();
+    this.historyOpen.set(open);
+    if (!open) return;
+    this.historyState.set('loading');
+    this.auditApi.list({ limit: 60 }).subscribe({
+      next: (list) => {
+        this.history.set(list);
+        this.historyState.set('idle');
+      },
+      error: () => this.historyState.set('error'),
+    });
+  }
 
   setUseGoods(event: Event): void {
     const on = (event.target as HTMLInputElement).checked;

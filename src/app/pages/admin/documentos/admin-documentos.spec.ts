@@ -1041,6 +1041,17 @@ describe('AdminDocumentos (/admin/documentos)', () => {
       semilla('doc-b', 'cotizacion', 2, 'Ana Lora', 'cli-b'),
     ];
 
+    it('el historial de un documento guardado se abre en el editor', async () => {
+      const { c, fixture } = await montarConParams({ abrir: 'fac-1' }, [semilla('fac-1', 'factura', 1, 'Juan', 'cli-x')]);
+      c.toggleHistory();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(c.historyOpen()).toBe(true);
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain('todavía no tiene cambios registrados');
+    });
+
     it('?cita=<id> abre una cotización nueva con el cliente, el vehículo y el servicio de esa cita', async () => {
       const { c } = await montarConParams({ cita: 'mock-cita-1' });
       await vi.waitFor(() => expect(c.view()).toBe('edit'));

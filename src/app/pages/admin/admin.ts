@@ -85,6 +85,7 @@ export class Admin {
     { path: 'busqueda', icon: 'search', label: 'Búsqueda', description: 'Sinónimos y lo que la gente no encuentra' },
     { path: 'marca', icon: 'image', label: 'Marca', description: 'Ponle la insignia de X AutoHub a tus fotos' },
     { path: 'documentos', icon: 'file-text', label: 'Documentos', description: 'Cotizaciones y facturas para tus clientes' },
+    { path: 'estadisticas', icon: 'eye', label: 'Estadísticas', description: 'Visitas al sitio, lo más visto y de dónde llegan' },
     { path: 'ventas', icon: 'bar-chart', label: 'Ventas', description: 'Lo que vendió la tienda, lo más vendido y el margen' },
     { path: 'compras', icon: 'truck', label: 'Compras', description: 'Proveedores, lo que pediste y lo que falta por pagar' },
     { path: 'finanzas', icon: 'wallet', label: 'Finanzas', description: 'Cobros, gastos, utilidad y lo que falta por cobrar' },

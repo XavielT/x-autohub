@@ -101,6 +101,19 @@ describe('AdminFinanzas (/admin/finanzas)', () => {
       expect(localStorage.getItem('x-autohub.financeUseGoodsCost')).toBe('1');
     });
 
+    it('el historial de cambios se abre y se cierra, y sin base está vacío', async () => {
+      const { c, fixture, el } = await montar();
+      c.toggleHistory();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(c.historyOpen()).toBe(true);
+      expect(el.textContent).toContain('Todavía no hay cambios registrados.');
+      c.toggleHistory();
+      expect(c.historyOpen()).toBe(false);
+    });
+
     it('sin ventas pagadas no sale el interruptor ni el desglose', async () => {
       orders = [sale({ status: 'awaiting_payment' })];
       const { c, el } = await montar();

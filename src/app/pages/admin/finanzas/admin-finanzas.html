@@ -337,4 +337,16 @@
       }
     </section>
   }
+
+  <section class="tl__card fin__history">
+    <button type="button" class="tl__btn tl__btn--ghost" [attr.aria-expanded]="historyOpen()" (click)="toggleHistory()">
+      {{ historyOpen() ? 'Ocultar el historial de cambios' : 'Historial de cambios en el dinero' }}
+    </button>
+    @if (historyOpen()) {
+      <p class="tl__sub">Quién creó, anuló, cobró o borró facturas y gastos, y cuándo. Solo se lee: nadie puede editarlo ni borrarlo.</p>
+      @if (historyState() === 'loading') { <p class="tl__muted">Cargando…</p> }
+      @else if (historyState() === 'error') { <p class="tl__error">No pudimos cargar el historial. Inténtalo de nuevo.</p> }
+      @else { <app-audit-list [entries]="history()" emptyText="Todavía no hay cambios registrados." /> }
+    }
+  </section>
 </section>

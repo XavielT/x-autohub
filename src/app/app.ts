@@ -13,6 +13,7 @@ import { RouteProgress } from '../shared/components/route-progress/route-progres
 import { ScrollTop } from '../shared/components/scroll-top/scroll-top';
 import { WhatsNewModal } from '../shared/components/whats-new-modal/whats-new-modal';
 import { VehiclePickerService } from '../shared/services/vehicle-picker.service';
+import { AnalyticsService } from '../shared/services/analytics.service';
 
 
 @Component({
@@ -46,4 +47,8 @@ export class App {
   protected readonly title = signal('x-autohub');
   /** Cuando se abre por primera vez, `@defer` descarga el selector de vehículo. */
   protected readonly pickerOpen = inject(VehiclePickerService).isOpen;
+
+  constructor() {
+    inject(AnalyticsService).start();
+  }
 }

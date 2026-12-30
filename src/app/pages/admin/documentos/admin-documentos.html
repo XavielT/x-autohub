@@ -607,6 +607,19 @@
                 <textarea class="tl__input" name="terms" rows="3" [value]="d.terms" (input)="setText('terms', $event)"></textarea></label>
             </div>
 
+            @if (saved()) {
+              <div class="dc__history">
+                <button type="button" class="tl__btn tl__btn--ghost tl__btn--small" [attr.aria-expanded]="historyOpen()" (click)="toggleHistory()">
+                  {{ historyOpen() ? 'Ocultar el historial' : 'Historial de cambios' }}
+                </button>
+                @if (historyOpen()) {
+                  @if (historyState() === 'loading') { <p class="tl__muted">Cargando…</p> }
+                  @else if (historyState() === 'error') { <p class="tl__error">No pudimos cargar el historial.</p> }
+                  @else { <app-audit-list [entries]="history()" emptyText="Este documento todavía no tiene cambios registrados." /> }
+                }
+              </div>
+            }
+
             <div class="tl__row dc__actions dc__actions--sticky">
               @if (totals(); as t) { <span class="dc__live-total">Total <strong>RD$ {{ t.total | number: '1.2-2' }}</strong></span> }
               <button type="submit" class="tl__btn dc__save" [disabled]="saving()"><app-icon name="save" [size]="18" /> {{ saving() ? 'Guardando…' : 'Guardar' }}</button>
